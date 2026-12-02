@@ -112,26 +112,8 @@ where
     M: Gated + BorshDeserialize,
 {
     const {
-        assert!(
-            !Rs::ROOT_BY_NOMINATION_ONLY,
-            "the first role creates the config with its Init, so its holder cannot be appointed only by nomination"
-        );
-        assert!(
-            Rs::NAMES_DISTINCT,
-            "the guard's roles need distinct names, since a client's operation names its role"
-        );
-        assert!(
-            Rs::AT_MOST_ONE_REFUSES,
-            "one of the guard's roles at most may refuse program messages, since a request for clearance names no role"
-        );
-        assert!(
-            Rs::MARKS_LISTED,
-            "a marker on the message enum names a role that is not among the guard's roles"
-        );
-        assert!(
-            Rs::EXEMPTIONS_REFUSE,
-            "an exempt marker names a role that refuses no program messages"
-        );
+        let () = Rs::ROLES_CHECKED;
+        let () = Rs::MARKS_CHECKED;
     }
     let refuse = |error| Refusal {
         role: Rs::ROOT,
@@ -514,6 +496,34 @@ pub trait Roles<C, M>: sealed::Sealed {
     /// checks at compile time.
     #[doc(hidden)]
     const EXEMPTIONS_REFUSE: bool;
+    /// The rules on the roles alone, which fail to compile when one is broken.
+    #[doc(hidden)]
+    const ROLES_CHECKED: () = {
+        assert!(
+            !Self::ROOT_BY_NOMINATION_ONLY,
+            "the first role creates the config with its Init, so its holder cannot be appointed only by nomination"
+        );
+        assert!(
+            Self::NAMES_DISTINCT,
+            "the guard's roles need distinct names, since a client's operation names its role"
+        );
+        assert!(
+            Self::AT_MOST_ONE_REFUSES,
+            "one of the guard's roles at most may refuse program messages, since a request for clearance names no role"
+        );
+    };
+    /// The rules on the message enum's markers, which fail to compile when one is broken.
+    #[doc(hidden)]
+    const MARKS_CHECKED: () = {
+        assert!(
+            Self::MARKS_LISTED,
+            "a marker on the message enum names a role that is not among the guard's roles"
+        );
+        assert!(
+            Self::EXEMPTIONS_REFUSE,
+            "an exempt marker names a role that refuses no program messages"
+        );
+    };
     /// Whether a role looks at the state around the handler.
     #[doc(hidden)]
     const WATCHES_STATE: bool;

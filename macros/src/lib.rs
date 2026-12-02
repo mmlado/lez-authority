@@ -365,28 +365,10 @@ fn guard_handler(
     let at_roles = Span::call_site().located_at(roles[0].span());
     let at_message = Span::call_site().located_at(message_type.span());
     let root_check = quote_spanned! {at_roles=>
-        const _: () = ::core::assert!(
-            !<(#(#roles,)*) as #krate::Roles<#config, #message_type>>::ROOT_BY_NOMINATION_ONLY,
-            "the first role creates the config with its Init, so its holder cannot be appointed only by nomination"
-        );
-        const _: () = ::core::assert!(
-            <(#(#roles,)*) as #krate::Roles<#config, #message_type>>::NAMES_DISTINCT,
-            "the guard's roles need distinct names, since a client's operation names its role"
-        );
-        const _: () = ::core::assert!(
-            <(#(#roles,)*) as #krate::Roles<#config, #message_type>>::AT_MOST_ONE_REFUSES,
-            "one of the guard's roles at most may refuse program messages, since a request for clearance names no role"
-        );
+        const _: () = <(#(#roles,)*) as #krate::Roles<#config, #message_type>>::ROLES_CHECKED;
     };
     let marks_check = quote_spanned! {at_message=>
-        const _: () = ::core::assert!(
-            <(#(#roles,)*) as #krate::Roles<#config, #message_type>>::MARKS_LISTED,
-            "a marker on the message enum names a role that is not among the guard's roles"
-        );
-        const _: () = ::core::assert!(
-            <(#(#roles,)*) as #krate::Roles<#config, #message_type>>::EXEMPTIONS_REFUSE,
-            "an exempt marker names a role that refuses no program messages"
-        );
+        const _: () = <(#(#roles,)*) as #krate::Roles<#config, #message_type>>::MARKS_CHECKED;
     };
     Ok(quote! {
         #(#attributes)*
@@ -965,26 +947,12 @@ mod tests {
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
-        assert!(
-            expanded.contains("const_:()=::core::assert!(!<(Admin,Freeze,)as::lez_authority::Roles<Config,Message>>::ROOT_BY_NOMINATION_ONLY"),
-            "{expanded}"
-        );
-        assert!(
-            expanded.contains("const_:()=::core::assert!(<(Admin,Freeze,)as::lez_authority::Roles<Config,Message>>::NAMES_DISTINCT"),
-            "{expanded}"
-        );
-        assert!(
-            expanded.contains("const_:()=::core::assert!(<(Admin,Freeze,)as::lez_authority::Roles<Config,Message>>::AT_MOST_ONE_REFUSES"),
-            "{expanded}"
-        );
-        assert!(
-            expanded.contains("const_:()=::core::assert!(<(Admin,Freeze,)as::lez_authority::Roles<Config,Message>>::MARKS_LISTED"),
-            "{expanded}"
-        );
-        assert!(
-            expanded.contains("const_:()=::core::assert!(<(Admin,Freeze,)as::lez_authority::Roles<Config,Message>>::EXEMPTIONS_REFUSE"),
-            "{expanded}"
-        );
+        for checked in ["ROLES_CHECKED", "MARKS_CHECKED"] {
+            let line = format!(
+                "const_:()=<(Admin,Freeze,)as::lez_authority::Roles<Config,Message>>::{checked};"
+            );
+            assert!(expanded.contains(&line), "{expanded}");
+        }
     }
 
     #[test]
