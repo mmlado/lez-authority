@@ -1,0 +1,16 @@
+[package]
+name = "must-fail"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Programs under the guard attribute that break one of the guard's compile-time rules each"
+
+[features]
+# With it the crate must not compile, so nothing but the check that expects that turns it on.
+broken = []
+
+[dependencies]
+borsh.workspace = true
+lee_core.workspace = true
+lez-authority.workspace = true

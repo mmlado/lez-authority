@@ -17,6 +17,7 @@ members = [
     "fixtures/renamed",
     "fixtures/inherited",
     "fixtures/build-script",
+    "fixtures/must-fail",
     "lez-admin-authority/lez-admin-authority",
     "lez-admin-authority/lez-admin-authority-macros",
     "lez-admin-authority/sample",
