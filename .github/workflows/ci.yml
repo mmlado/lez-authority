@@ -46,7 +46,7 @@ jobs:
       # The workspace's own steps build no program that breaks a rule under the attribute.
       - name: cargo check refuses a program that breaks a compile-time rule
         run: |
-          if cargo check --locked -p must-fail --features broken 2> "$RUNNER_TEMP/must-fail.txt"; then exit 1; fi
+          if cargo check --color never --locked -p must-fail --features broken 2> "$RUNNER_TEMP/must-fail.txt"; then exit 1; fi
           test "$(grep -c '^error\[E0080\]' "$RUNNER_TEMP/must-fail.txt")" = 5
           grep -q 'due to 5 previous errors' "$RUNNER_TEMP/must-fail.txt"
       - name: No role crate in the engine's dependency tree
