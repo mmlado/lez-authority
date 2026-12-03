@@ -29,4 +29,5 @@ ignore = [
     "RUSTSEC-2026-0551", # hickory-proto records of another DNS class marked secure, via the LEZ wallet stack
     "RUSTSEC-2026-0514", # hickory-resolver returned records that failed DNSSEC, via the LEZ wallet stack
     "RUSTSEC-2026-0534", # libp2p-gossipsub unbounded PRUNE backoff state, via the LEZ wallet stack
+    "RUSTSEC-2026-0620", # curve25519-dalek AVX-512 backend, only in a nightly build, via the LEZ wallet stack
 ]
