@@ -90,8 +90,8 @@ mod tests {
     };
     use lez_freeze_authority::lez_authority::LibraryMessage;
     use lez_freeze_authority::{
-        AuthoritySlot, FreezeOp, Holder, Op, Slot, Wire, admin_op, freeze_authority_op, freeze_op,
-        marker_actor,
+        AuthoritySlot, FreezeOp, Holder, MARK, Op, Slot, Wire, admin_op, freeze_authority_op,
+        freeze_op, marker_actor,
     };
 
     use super::*;
@@ -566,6 +566,48 @@ mod tests {
         let mut states = states(&appointed(AUTHORITY), &[(OWNER, 5)]);
         let cleared = transfer(&mut states, OWNER, SUCCESSOR, 3, &[OWNER, SUCCESSOR]);
         assert_eq!(cleared, [(SUCCESSOR, true), (OWNER, true)]);
+    }
+
+    /// `AUTHORITY` freezes `account`, through its own seat.
+    fn freeze_account(states: &mut States, account: AccountId) {
+        let op: Wire<Message> = freeze_op(FreezeOp::FreezeAccount { account });
+        execute(
+            states,
+            actor(AUTHORITY),
+            None,
+            &[AUTHORITY],
+            borsh::to_vec(&op).unwrap(),
+        );
+    }
+
+    #[test]
+    fn freezing_an_account_marks_its_marker_and_leaves_the_config() {
+        let mut states = states(&appointed(AUTHORITY), &[(OWNER, 5)]);
+        freeze_account(&mut states, OWNER);
+        assert_eq!(states[&marker_actor(config_actor(), OWNER)], MARK);
+        assert_eq!(
+            states[&config_actor()],
+            borsh::to_vec(&appointed(AUTHORITY)).unwrap()
+        );
+        assert_eq!(balance(&states, OWNER), 5);
+    }
+
+    #[test]
+    #[should_panic(expected = "lez-freeze-authority/freeze E218: the signing account is frozen")]
+    fn a_frozen_sender_s_transfer_is_refused() {
+        let mut states = states(&appointed(AUTHORITY), &[(OWNER, 5)]);
+        freeze_account(&mut states, OWNER);
+        transfer(&mut states, OWNER, SUCCESSOR, 3, &[OWNER]);
+    }
+
+    #[test]
+    fn a_credit_lands_at_a_frozen_account_that_did_not_sign() {
+        let mut states = states(&appointed(AUTHORITY), &[(OWNER, 5)]);
+        freeze_account(&mut states, SUCCESSOR);
+        let cleared = transfer(&mut states, OWNER, SUCCESSOR, 3, &[OWNER]);
+        assert_eq!(cleared, [(SUCCESSOR, false), (OWNER, true)]);
+        assert_eq!(balance(&states, OWNER), 2);
+        assert_eq!(balance(&states, SUCCESSOR), 3);
     }
 
     #[test]
