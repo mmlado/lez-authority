@@ -1,12 +1,16 @@
 //! Drives the token sample on a local sequencer and reads the state back after each step: the
 //! admin's `Init`, a mint, the freeze authority appointed, replaced and revoked, a freeze with
 //! no freeze authority refused, a second mint, the freeze authority appointed again, and a mint
-//! by the admin to itself. Then a transfer between two owners, the wallet's measure of a transfer
-//! of 1 between the same owners with and without the config actor, and a transfer without the config actor or
-//! without the sender's signature, both refused. Then the freeze: the freeze authority
-//! freezes the program, a mint and a transfer are refused, the admin's notice runs through the
-//! freeze, the admin replaces the freeze authority while frozen, the successor releases, the
-//! admin clears the notice and mints again, and a transfer lands.
+//! by the admin to itself. Every mint and transfer names the marker of the account that sends
+//! it. Then a transfer between two owners, the wallet's measure of a transfer of 1 between the
+//! same owners with and without the config actor and without the sender's marker, and a transfer
+//! without the config actor, without the sender's marker or without the sender's signature, all
+//! three refused. Then the freeze: the freeze authority freezes the program, a mint and a
+//! transfer are refused, the admin's notice runs through the freeze, the admin replaces the
+//! freeze authority while frozen, the successor releases, the admin clears the notice and mints
+//! again, and a transfer lands. Then one account frozen: the freeze authority freezes an owner,
+//! a second freeze of it is refused, its transfer is refused, a transfer to it lands, and after
+//! its release its transfer lands again.
 //!
 //! Usage: freeze-sample-runner <freeze-sample.bin> <payer account id>
 
@@ -14,7 +18,8 @@ use anyhow::{Context, Result, anyhow};
 use freeze_sample_core::{Balance, CONFIG_SEED, Config, Message, config_account};
 use lee_core::account::{AccountId, Actor};
 use lez_freeze_authority::{
-    AuthoritySlot, FreezeOp, Holder, Op, Slot, Wire, admin_op, freeze_authority_op, freeze_op,
+    AuthoritySlot, FreezeOp, Holder, MARK, Op, Slot, Wire, admin_op, freeze_authority_op,
+    freeze_op, marker_actor,
 };
 use wallet::{
     AccountIdentity, AccountMention, DeclaredFee, DryRunReport, ExecutionFailureKind, WalletCore,
@@ -78,6 +83,10 @@ async fn main() -> Result<()> {
     let owner = |account: AccountId| {
         AccountIdentity::PublicNoSign(account).select_program_actor_state(program)
     };
+    let marker = |account: AccountId| {
+        let config = Actor::new(config_account(program), program);
+        owner(marker_actor(config, account).account_id)
+    };
     let send = |sender: AccountId| vec![seat(sender), config()];
     let mint = |to: AccountId, amount: u64| Message::Mint { to, amount }.into();
     let nominate = |next: AccountId| freeze_authority_op(Op::Nominate { next });
@@ -87,8 +96,14 @@ async fn main() -> Result<()> {
     let notice = |text: &str| -> Wire<Message> { Message::SetNotice(text.to_owned()).into() };
     let transfer =
         |to: AccountId, amount: u64| -> Wire<Message> { Message::Transfer { to, amount }.into() };
-    // rc3 runs only declared actors, and both actors of a transfer ask the config for clearance.
-    let between = |from: AccountId, to: AccountId| vec![seat(from), config(), owner(to)];
+    let freeze_account = |account| freeze_op(FreezeOp::FreezeAccount { account });
+    let release_account = |account| freeze_op(FreezeOp::ReleaseAccount { account });
+    // rc3 runs only declared actors: both actors of a transfer ask the config, which asks the
+    // sender's marker.
+    let between =
+        |from: AccountId, to: AccountId| vec![seat(from), config(), owner(to), marker(from)];
+    let over =
+        |sender: AccountId, account: AccountId| vec![seat(sender), config(), marker(account)];
 
     // The deployer is the program's own account, so the admin's gate lets it through.
     call(&wallet, payer, send(deployer), &admin_op(Op::Init), "init").await?;
@@ -101,10 +116,9 @@ async fn main() -> Result<()> {
     )
     .await?;
 
-    // Three hops, so the owner's actor is in the actor list too, unless it is the sender's seat:
-    // the wallet refuses one account named twice with different signing.
+    // The wallet refuses one account named twice with different signing.
     let to_owner = |sender: AccountId, to: AccountId| {
-        let mut accounts = vec![seat(sender), config()];
+        let mut accounts = vec![seat(sender), config(), marker(sender)];
         if to != sender {
             accounts.push(owner(to));
         }
@@ -321,16 +335,25 @@ async fn main() -> Result<()> {
     measure(
         &mut wallet,
         payer,
-        vec![seat(authority), owner(successor)],
+        vec![seat(authority), owner(successor), marker(authority)],
         &transfer(successor, 1),
         Some(UNDECLARED),
         "measure it without the config actor",
     )
     .await?;
+    measure(
+        &mut wallet,
+        payer,
+        vec![seat(authority), config(), owner(successor)],
+        &transfer(successor, 1),
+        Some(UNDECLARED),
+        "measure it without the sender's marker",
+    )
+    .await?;
     refused(
         &mut wallet,
         payer,
-        vec![seat(authority), owner(successor)],
+        vec![seat(authority), owner(successor), marker(authority)],
         &transfer(successor, 3),
         UNDECLARED,
         "a transfer without the config actor",
@@ -341,7 +364,23 @@ async fn main() -> Result<()> {
     refused(
         &mut wallet,
         payer,
-        vec![owner(authority), config(), owner(successor)],
+        vec![seat(authority), config(), owner(successor)],
+        &transfer(successor, 3),
+        UNDECLARED,
+        "a transfer without the sender's marker",
+    )
+    .await?;
+    check_balance(&wallet, program, authority, 5, "after it, the sender").await?;
+    check_balance(&wallet, program, successor, 3, "after it, the recipient").await?;
+    refused(
+        &mut wallet,
+        payer,
+        vec![
+            owner(authority),
+            config(),
+            owner(successor),
+            marker(authority),
+        ],
         &transfer(successor, 3),
         "the sender must sign the transfer",
         "an unsigned transfer",
@@ -493,6 +532,81 @@ async fn main() -> Result<()> {
     .await?;
     check_balance(&wallet, program, successor, 1, "after it, the sender").await?;
     check_balance(&wallet, program, authority, 8, "after it, the recipient").await?;
+
+    check_marker(
+        &wallet,
+        program,
+        authority,
+        false,
+        "before the account's freeze",
+    )
+    .await?;
+    call(
+        &wallet,
+        payer,
+        over(successor, authority),
+        &freeze_account(authority),
+        "freeze one account",
+    )
+    .await?;
+    check(
+        &wallet,
+        program,
+        &expected,
+        "after it, the config unchanged",
+    )
+    .await?;
+    check_marker(&wallet, program, authority, true, "after it").await?;
+    refused(
+        &mut wallet,
+        payer,
+        over(successor, authority),
+        &freeze_account(authority),
+        "lez-freeze-authority/freeze E213:",
+        "a second freeze of the account",
+    )
+    .await?;
+    check_marker(&wallet, program, authority, true, "after it, unchanged").await?;
+    refused(
+        &mut wallet,
+        payer,
+        between(authority, successor),
+        &transfer(successor, 1),
+        "lez-freeze-authority/freeze E218:",
+        "a frozen account's transfer",
+    )
+    .await?;
+    check_balance(&wallet, program, authority, 8, "after it, the sender").await?;
+    check_balance(&wallet, program, successor, 1, "after it, the recipient").await?;
+    call(
+        &wallet,
+        payer,
+        between(successor, authority),
+        &transfer(authority, 1),
+        "a transfer to the frozen account",
+    )
+    .await?;
+    check_balance(&wallet, program, successor, 0, "after it, the sender").await?;
+    check_balance(&wallet, program, authority, 9, "after it, the recipient").await?;
+    call(
+        &wallet,
+        payer,
+        over(successor, authority),
+        &release_account(authority),
+        "release the account",
+    )
+    .await?;
+    check_marker(&wallet, program, authority, false, "after it").await?;
+    call(
+        &wallet,
+        payer,
+        between(authority, successor),
+        &transfer(successor, 2),
+        "the released account's transfer",
+    )
+    .await?;
+    check_balance(&wallet, program, authority, 7, "after it, the sender").await?;
+    check_balance(&wallet, program, successor, 2, "after it, the recipient").await?;
 
     println!(
         "all steps behaved. Each refused call was refused in the wallet's simulation, then included on chain, and changed nothing."
@@ -706,6 +820,27 @@ async fn check_frozen<C: WalletSequencerClient>(
     });
     if !matches {
         return Err(anyhow!("{when}: expected {expected:?}, frozen"));
+    }
+    Ok(())
+}
+
+/// Reads the marker of `account` back: the freeze's mark when `frozen`, else no state.
+async fn check_marker<C: WalletSequencerClient>(
+    wallet: &WalletCore<C>,
+    program: AccountId,
+    account: AccountId,
+    frozen: bool,
+    when: &str,
+) -> Result<()> {
+    let marker = marker_actor(Actor::new(config_account(program), program), account);
+    let found = match wallet.get_account_view(marker).await? {
+        None => Vec::new(),
+        Some(view) => view.data.actor_state(program).to_vec(),
+    };
+    println!("{when}: the marker holds {} bytes", found.len());
+    let expected: &[u8] = if frozen { &MARK } else { &[] };
+    if found != expected {
+        return Err(anyhow!("{when}: expected the marker frozen: {frozen}"));
     }
     Ok(())
 }
