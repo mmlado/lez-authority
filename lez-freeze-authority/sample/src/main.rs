@@ -310,8 +310,12 @@ mod tests {
         Message::SetNotice(text.to_owned()).into()
     }
 
+    fn mint_to(to: AccountId, amount: u64) -> Wire<Message> {
+        Message::Mint { to, amount }.into()
+    }
+
     fn mint(amount: u64) -> Wire<Message> {
-        Message::Mint { to: OWNER, amount }.into()
+        mint_to(OWNER, amount)
     }
 
     #[test]
@@ -568,16 +572,30 @@ mod tests {
         assert_eq!(cleared, [(SUCCESSOR, true), (OWNER, true)]);
     }
 
+    /// `message` from `sender`, signed, to its own actor.
+    fn send_signed(states: &mut States, sender: AccountId, message: Wire<Message>) {
+        let message = borsh::to_vec(&message).unwrap();
+        execute(states, actor(sender), None, &[sender], message);
+    }
+
     /// `AUTHORITY` freezes `account`, through its own seat.
     fn freeze_account(states: &mut States, account: AccountId) {
-        let op: Wire<Message> = freeze_op(FreezeOp::FreezeAccount { account });
-        execute(
+        send_signed(
             states,
-            actor(AUTHORITY),
-            None,
-            &[AUTHORITY],
-            borsh::to_vec(&op).unwrap(),
+            AUTHORITY,
+            freeze_op(FreezeOp::FreezeAccount { account }),
         );
+    }
+
+    /// The sentence `run` is refused with.
+    fn refusal(run: impl FnOnce()) -> String {
+        let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+            .expect_err("the run is refused");
+        refused
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_owned())
+            .or_else(|| refused.downcast_ref::<String>().cloned())
+            .unwrap_or_default()
     }
 
     #[test]
@@ -611,6 +629,94 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "lez-freeze-authority/freeze E218: the signing account is frozen")]
+    fn a_frozen_admin_s_mint_is_refused() {
+        let mut states = states(&appointed(AUTHORITY), &[]);
+        freeze_account(&mut states, DEPLOYER);
+        send_signed(&mut states, DEPLOYER, mint(5));
+    }
+
+    #[test]
+    fn a_frozen_admin_keeps_its_notice_and_its_management_operations() {
+        let mut states = states(&appointed(AUTHORITY), &[]);
+        freeze_account(&mut states, DEPLOYER);
+        send_signed(&mut states, DEPLOYER, notice("under review"));
+        send_signed(
+            &mut states,
+            DEPLOYER,
+            freeze_authority_op(Op::Nominate { next: SUCCESSOR }),
+        );
+        let mut expected = Config {
+            notice: "under review".to_owned(),
+            ..appointed(AUTHORITY)
+        };
+        *expected.freeze.authority_slot_mut() = AuthoritySlot::Held {
+            holder: Holder {
+                account: AUTHORITY,
+                via: None,
+            },
+            nominee: Some(SUCCESSOR),
+        };
+        assert_eq!(states[&config_actor()], borsh::to_vec(&expected).unwrap());
+        assert_eq!(states[&marker_actor(config_actor(), DEPLOYER)], MARK);
+    }
+
+    #[test]
+    fn a_stray_credit_at_a_marker_does_not_freeze_and_a_freeze_writes_over_it() {
+        let marker = marker_actor(config_actor(), OWNER);
+        let mut states = states(&appointed(AUTHORITY), &[(OWNER, 5)]);
+        send_signed(&mut states, DEPLOYER, mint_to(marker.account_id, 1));
+        assert_eq!(
+            states[&marker],
+            borsh::to_vec(&Balance { amount: 1 }).unwrap()
+        );
+        transfer(&mut states, OWNER, SUCCESSOR, 2, &[OWNER]);
+        assert_eq!(balance(&states, SUCCESSOR), 2);
+        freeze_account(&mut states, OWNER);
+        assert_eq!(states[&marker], MARK);
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "lez-freeze-authority/freeze E227: the actor is a frozen account's marker"
+    )]
+    fn a_credit_at_a_frozen_account_s_marker_is_refused() {
+        let mut states = states(&appointed(AUTHORITY), &[]);
+        freeze_account(&mut states, OWNER);
+        let marker = marker_actor(config_actor(), OWNER);
+        send_signed(&mut states, DEPLOYER, mint_to(marker.account_id, 1));
+    }
+
+    #[test]
+    fn a_mark_the_config_did_not_send_is_refused() {
+        let marker = marker_actor(config_actor(), OWNER);
+        // The freeze role's `Mark`, which the library keeps private.
+        let mark = borsh::to_vec(&Wire::<Message>::Library(LibraryMessage::Own {
+            role: "freeze".into(),
+            key: *OWNER.value(),
+            message: vec![0],
+        }))
+        .unwrap();
+        let mut marked = states(&appointed(AUTHORITY), &[]);
+        execute(&mut marked, marker, Some(config_actor()), &[], mark.clone());
+        assert_eq!(marked[&marker], MARK);
+        for from in [
+            None,
+            Some(actor(STRANGER)),
+            Some(Actor::new(STRANGER, STRANGER)),
+        ] {
+            let mut states = states(&appointed(AUTHORITY), &[]);
+            let text = refusal(|| {
+                execute(&mut states, marker, from, &[STRANGER], mark.clone());
+            });
+            assert!(
+                text.contains("E123: this message comes only from the config account"),
+                "{from:?}: {text}"
+            );
+        }
+    }
+
+    #[test]
     fn an_unsigned_transfer_is_refused_whoever_relays_it() {
         for from in [
             Some(actor(STRANGER)),
@@ -625,15 +731,9 @@ mod tests {
                 amount: 3,
             }))
             .unwrap();
-            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                execute(&mut states, actor(OWNER), from, &[STRANGER], message)
-            }))
-            .expect_err("an unsigned transfer is refused");
-            let text = refused
-                .downcast_ref::<&str>()
-                .copied()
-                .or_else(|| refused.downcast_ref::<String>().map(String::as_str))
-                .unwrap_or_default();
+            let text = refusal(|| {
+                execute(&mut states, actor(OWNER), from, &[STRANGER], message);
+            });
             assert!(
                 text.contains("the sender must sign the transfer"),
                 "{from:?}: {text}"
@@ -656,15 +756,9 @@ mod tests {
                 amount: 3,
             }))
             .unwrap();
-            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                execute(&mut states, actor(OWNER), from, &[OWNER], message)
-            }))
-            .expect_err("a relayed transfer is refused");
-            let text = refused
-                .downcast_ref::<&str>()
-                .copied()
-                .or_else(|| refused.downcast_ref::<String>().map(String::as_str))
-                .unwrap_or_default();
+            let text = refusal(|| {
+                execute(&mut states, actor(OWNER), from, &[OWNER], message);
+            });
             assert!(
                 text.contains("a transfer is sent by the transaction itself"),
                 "{from:?}: {text}"
