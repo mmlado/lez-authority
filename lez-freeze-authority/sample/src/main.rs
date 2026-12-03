@@ -6,13 +6,20 @@
 //! and credits the recipient's actor. An owner that cannot sign, such as a PDA, is credited but
 //! never sends. While the program is frozen the mint and the transfer are refused, the transfer
 //! through the requests for clearance its actors send the config, and the admin's notice,
-//! marked exempt, still runs. The attribute puts the guard in front of the handler, and the
-//! guard runs the admin's and the freeze authority's operations without it. Only the deployer,
-//! the program's own account, sends the admin's `Init`. The first write to the config account
-//! needs `PublicAccountEvidence::Pda { program, seed }` in the transaction, and every
-//! transaction that runs a message away from the config names the config actor. A credit is a
-//! sync message, for a mint and a transfer alike, so it reaches a private account only in a
-//! transaction that proves for that account.
+//! marked exempt, still runs. While one account is frozen, a mint or a transfer it sends is
+//! refused the same way, and a credit still lands at it in a transaction it did not sign. The
+//! attribute puts the guard in front of the handler, and the guard runs the admin's and the
+//! freeze authority's operations without it. Only the deployer, the program's own account, sends
+//! the admin's `Init`. The first write to the config account needs
+//! `PublicAccountEvidence::Pda { program, seed }` in the transaction, and every transaction that
+//! runs a message away from the config names the config actor. For a freezable message the
+//! config asks the caller's marker, `marker_actor`. The caller is the account whose seat sent
+//! the message, or the account at whose actor the message runs when that account signed. So a
+//! transaction also names the admin's marker for a mint, the sender's for a transfer, and the
+//! recipient's too, for a mint as for a transfer, when the recipient signed. A transaction that
+//! freezes or releases one account names that account's marker. A credit is a sync message, for
+//! a mint and a transfer alike, so it reaches a private account only in a transaction that
+//! proves for that account.
 
 use borsh::BorshDeserialize;
 use freeze_sample_core::{Balance, CONFIG_SEED, Config, Message, NOTICE_MAX};
