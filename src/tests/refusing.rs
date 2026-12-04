@@ -203,10 +203,18 @@ fn a_role_s_rules_see_who_sent_a_message_through_its_seat() {
 
 #[test]
 fn a_marked_role_is_listed_only_under_its_exact_name() {
-    assert!(listed(&["admin", "freeze"], &["freeze", "admin"]));
-    assert!(listed(&["admin"], &[]));
-    assert!(!listed(&["admin"], &["freeze"]));
-    assert!(!listed(&["admin"], &["admi"]));
-    assert!(!listed(&["admin"], &["admins"]));
-    assert!(!listed(&["admin", "freeze"], &["admin", "pauser"]));
+    let named = |name| crate::guard::RoleFacts {
+        name,
+        prose: name,
+        by_nomination_only: false,
+        refuses: false,
+        watches: false,
+    };
+    let (admin, both) = ([named("admin")], [named("admin"), named("freeze")]);
+    assert!(listed(&both, &["freeze", "admin"]));
+    assert!(listed(&admin, &[]));
+    assert!(!listed(&admin, &["freeze"]));
+    assert!(!listed(&admin, &["admi"]));
+    assert!(!listed(&admin, &["admins"]));
+    assert!(!listed(&both, &["admin", "pauser"]));
 }
