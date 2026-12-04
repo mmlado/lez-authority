@@ -415,15 +415,30 @@ where
     }
 }
 
+/// What the guard reads of `R` when it folds over a program's roles.
+const fn facts<R, C>() -> RoleFacts
+where
+    R: Hooks<C>,
+    C: HasSlot<R>,
+{
+    RoleFacts {
+        name: R::NAME,
+        prose: R::PROSE_NAME,
+        by_nomination_only: R::BY_NOMINATION_ONLY,
+        refuses: R::REFUSES_MESSAGES,
+        watches: R::WATCHES_STATE,
+    }
+}
+
 /// Whether every name in `exempted` is the name of a role that refuses program messages.
-const fn exemptions_refuse(names: &[&str], refuses: &[bool], exempted: &[&str]) -> bool {
+const fn exemptions_refuse(roles: &[RoleFacts], exempted: &[&str]) -> bool {
     let mut e = 0;
     while e < exempted.len() {
-        let mut n = 0;
-        while n < names.len() && !(refuses[n] && same(names[n], exempted[e])) {
-            n += 1;
+        let mut r = 0;
+        while r < roles.len() && !(roles[r].refuses && same(roles[r].name, exempted[e])) {
+            r += 1;
         }
-        if n == names.len() {
+        if r == roles.len() {
             return false;
         }
         e += 1;
@@ -431,20 +446,60 @@ const fn exemptions_refuse(names: &[&str], refuses: &[bool], exempted: &[&str]) 
     true
 }
 
-/// Whether every name in `marked` is one of `names`.
-pub(crate) const fn listed(names: &[&str], marked: &[&str]) -> bool {
+/// Whether every name in `marked` is the name of one of `roles`.
+pub(crate) const fn listed(roles: &[RoleFacts], marked: &[&str]) -> bool {
     let mut m = 0;
     while m < marked.len() {
-        let mut n = 0;
-        while n < names.len() && !same(names[n], marked[m]) {
-            n += 1;
+        let mut r = 0;
+        while r < roles.len() && !same(roles[r].name, marked[m]) {
+            r += 1;
         }
-        if n == names.len() {
+        if r == roles.len() {
             return false;
         }
         m += 1;
     }
     true
+}
+
+/// Whether no two of `roles` share a name.
+const fn names_distinct(roles: &[RoleFacts]) -> bool {
+    let mut a = 0;
+    while a < roles.len() {
+        let mut b = a + 1;
+        while b < roles.len() {
+            if same(roles[a].name, roles[b].name) {
+                return false;
+            }
+            b += 1;
+        }
+        a += 1;
+    }
+    true
+}
+
+/// Whether one of `roles` at most refuses program messages.
+const fn at_most_one_refuses(roles: &[RoleFacts]) -> bool {
+    let (mut r, mut refusing) = (0, 0);
+    while r < roles.len() {
+        if roles[r].refuses {
+            refusing += 1;
+        }
+        r += 1;
+    }
+    refusing <= 1
+}
+
+/// Whether one of `roles` looks at the state around the handler.
+const fn any_watches(roles: &[RoleFacts]) -> bool {
+    let mut r = 0;
+    while r < roles.len() {
+        if roles[r].watches {
+            return true;
+        }
+        r += 1;
+    }
+    false
 }
 
 const fn same(a: &str, b: &str) -> bool {
@@ -466,32 +521,45 @@ mod sealed {
     pub trait Sealed {}
     impl<A> Sealed for (A,) {}
     impl<A, B> Sealed for (A, B) {}
+
+    /// One role's part in the folds over a program's roles.
+    pub struct RoleFacts {
+        pub(crate) name: &'static str,
+        pub(crate) prose: &'static str,
+        pub(crate) by_nomination_only: bool,
+        pub(crate) refuses: bool,
+        pub(crate) watches: bool,
+    }
 }
+pub(crate) use sealed::RoleFacts;
 
 /// A program's roles, as a tuple: one role, `(A,)`, or two, `(A, B)`. Each role has its own
 /// slot in the config, through [`HasSlot`], and its own [`Policy`](policy::Policy) and
 /// [`Hooks`]. The first role is the root: its install creates the config, and the guard's own
 /// refusals name it.
 pub trait Roles<C, M>: sealed::Sealed {
+    /// The roles in the tuple's order, which the other constants here are read from.
+    #[doc(hidden)]
+    const ROLES: &'static [RoleFacts];
     /// The root role's name.
-    const ROOT: &'static str;
+    const ROOT: &'static str = Self::ROLES[0].name;
     /// The root role's prose name.
     #[doc(hidden)]
-    const ROOT_PROSE: &'static str;
+    const ROOT_PROSE: &'static str = Self::ROLES[0].prose;
     /// Whether the root role's holder is only ever appointed by nomination, which the guard
     /// refuses at compile time.
     #[doc(hidden)]
-    const ROOT_BY_NOMINATION_ONLY: bool;
+    const ROOT_BY_NOMINATION_ONLY: bool = Self::ROLES[0].by_nomination_only;
     /// Whether every role the message enum's markers name is one of these, which the guard
     /// checks at compile time.
     #[doc(hidden)]
     const MARKS_LISTED: bool;
     /// Whether the roles have a name each, which the guard checks at compile time.
     #[doc(hidden)]
-    const NAMES_DISTINCT: bool;
+    const NAMES_DISTINCT: bool = names_distinct(Self::ROLES);
     /// Whether one role at most refuses program messages, which the guard checks at compile time.
     #[doc(hidden)]
-    const AT_MOST_ONE_REFUSES: bool;
+    const AT_MOST_ONE_REFUSES: bool = at_most_one_refuses(Self::ROLES);
     /// Whether every role an `#[exempt]` marker names refuses program messages, which the guard
     /// checks at compile time.
     #[doc(hidden)]
@@ -526,13 +594,18 @@ pub trait Roles<C, M>: sealed::Sealed {
     };
     /// Whether a role looks at the state around the handler.
     #[doc(hidden)]
-    const WATCHES_STATE: bool;
+    const WATCHES_STATE: bool = any_watches(Self::ROLES);
     /// The place in the tuple of the role with this name.
     #[doc(hidden)]
-    fn index(name: &str) -> Option<usize>;
+    fn index(name: &str) -> Option<usize> {
+        Self::ROLES.iter().position(|role| role.name == name)
+    }
     /// The name and the prose name of the role at `role`.
     #[doc(hidden)]
-    fn names(role: usize) -> (&'static str, &'static str);
+    fn names(role: usize) -> (&'static str, &'static str) {
+        let role = &Self::ROLES[role];
+        (role.name, role.prose)
+    }
     /// Runs an operation of the role at `role`, and returns the sync messages the config sends
     /// with it.
     #[doc(hidden)]
@@ -583,23 +656,9 @@ where
     C: HasSlot<A>,
     M: Gated,
 {
-    const ROOT: &'static str = A::NAME;
-    const ROOT_PROSE: &'static str = A::PROSE_NAME;
-    const ROOT_BY_NOMINATION_ONLY: bool = A::BY_NOMINATION_ONLY;
-    const MARKS_LISTED: bool = listed(&[A::NAME], M::MARKED);
-    const NAMES_DISTINCT: bool = true;
-    const AT_MOST_ONE_REFUSES: bool = true;
-    const EXEMPTIONS_REFUSE: bool =
-        exemptions_refuse(&[A::NAME], &[A::REFUSES_MESSAGES], M::EXEMPTED);
-    const WATCHES_STATE: bool = A::WATCHES_STATE;
-
-    fn index(name: &str) -> Option<usize> {
-        (name == A::NAME).then_some(0)
-    }
-
-    fn names(_role: usize) -> (&'static str, &'static str) {
-        (A::NAME, A::PROSE_NAME)
-    }
+    const ROLES: &'static [RoleFacts] = &[facts::<A, C>()];
+    const MARKS_LISTED: bool = listed(<Self as Roles<C, M>>::ROLES, M::MARKED);
+    const EXEMPTIONS_REFUSE: bool = exemptions_refuse(<Self as Roles<C, M>>::ROLES, M::EXEMPTED);
 
     fn run_op(
         ctx: &Ctx,
@@ -661,34 +720,9 @@ where
     C: HasSlot<A> + HasSlot<B>,
     M: Gated,
 {
-    const ROOT: &'static str = A::NAME;
-    const ROOT_PROSE: &'static str = A::PROSE_NAME;
-    const ROOT_BY_NOMINATION_ONLY: bool = A::BY_NOMINATION_ONLY;
-    const MARKS_LISTED: bool = listed(&[A::NAME, B::NAME], M::MARKED);
-    const NAMES_DISTINCT: bool = !same(A::NAME, B::NAME);
-    const AT_MOST_ONE_REFUSES: bool = !(A::REFUSES_MESSAGES && B::REFUSES_MESSAGES);
-    const EXEMPTIONS_REFUSE: bool = exemptions_refuse(
-        &[A::NAME, B::NAME],
-        &[A::REFUSES_MESSAGES, B::REFUSES_MESSAGES],
-        M::EXEMPTED,
-    );
-    const WATCHES_STATE: bool = A::WATCHES_STATE || B::WATCHES_STATE;
-
-    fn index(name: &str) -> Option<usize> {
-        if name == A::NAME {
-            Some(0)
-        } else {
-            (name == B::NAME).then_some(1)
-        }
-    }
-
-    fn names(role: usize) -> (&'static str, &'static str) {
-        if role == 0 {
-            (A::NAME, A::PROSE_NAME)
-        } else {
-            (B::NAME, B::PROSE_NAME)
-        }
-    }
+    const ROLES: &'static [RoleFacts] = &[facts::<A, C>(), facts::<B, C>()];
+    const MARKS_LISTED: bool = listed(<Self as Roles<C, M>>::ROLES, M::MARKED);
+    const EXEMPTIONS_REFUSE: bool = exemptions_refuse(<Self as Roles<C, M>>::ROLES, M::EXEMPTED);
 
     fn run_op(ctx: &Ctx, config: &mut C, role: usize, op: Op) -> Result<Vec<SyncMessage>, Refusal> {
         if role == 0 {
