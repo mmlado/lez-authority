@@ -232,17 +232,17 @@ A refusal is a panic with a stable code: `lez-authority/admin E103: the signing 
 
 ## Overhead
 
-Measured at v0.2.0 from the sample's guest under the risc0 executor, per guest execution. [`docs/overhead.md`](docs/overhead.md) has the harness and every hop.
+Measured on 2026-12-04, after v0.2.0, from the sample's guest under the risc0 executor, per guest execution. [`docs/overhead.md`](docs/overhead.md) has the harness and every hop.
 
 | Operation | Hops | Cycles |
 | --- | --- | ---: |
-| open setter | 1 | 16,784 |
-| init | 2 | 23,891 |
-| admin setter | 2 | 29,421 |
-| nominate | 2 | 26,031 |
-| target setter | 3 | 37,931 |
+| open setter | 1 | 16,555 |
+| init | 2 | 24,398 |
+| admin setter | 2 | 29,574 |
+| nominate | 2 | 26,718 |
+| target setter | 3 | 38,938 |
 
-About 10,000 cycles is the floor of any execution of this guest, the admin check costs about 2,700 over an open write, and each hop is one execution. At the config the guard decodes the config before the handler and decodes what the handler wrote after it, on top of the handler's own decode. Those reads grow with the config's size, so keep large data on other actors of the program, not in the config. The wallet runs each call before sending it and declares the cycles it measured plus 25 percent: on the live run of 2026-11-11 the admin setter declared 36,777 and the target setter 48,340, under 2.5 percent of the 2,000,000 budget. A call that reverts pays the whole budget. In transaction size, a gated message adds the sender's seat to the actor list, a pair of 32-byte ids, and the sender's signature. The program's messages keep their encoding.
+About 10,000 cycles is the floor of any execution of this guest, the admin check costs about 2,800 over an open write, and each hop is one execution. At the config the guard decodes the config before the handler and decodes what the handler wrote after it, on top of the handler's own decode. Those reads grow with the config's size, so keep large data on other actors of the program, not in the config. The wallet runs each call before sending it and declares the cycles it measured plus 25 percent: on the live run of 2026-12-04 the admin setter declared 36,968 and the target setter 49,599, under 2.5 percent of the 2,000,000 budget. A call that reverts pays the whole budget. In transaction size, a gated message adds the sender's seat to the actor list, a pair of 32-byte ids, and the sender's signature. The program's messages keep their encoding.
 
 ## Security notes
 
