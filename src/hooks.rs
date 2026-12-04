@@ -227,10 +227,10 @@ where
     C: HasSlot<R>,
     M: Gated,
 {
-    if !R::REFUSES_MESSAGES || message.exempt::<R>() {
+    if !asks::<R, C, M>(message) {
         return Ok(Vec::new());
     }
-    sendable::<R>(ctx, R::may_run(ctx, config)?)
+    clears::<R, C>(ctx, config)
 }
 
 /// Whether role `R` refuses program messages and `message` is not exempt from it.
@@ -243,7 +243,8 @@ where
     R::REFUSES_MESSAGES && !message.exempt::<R>()
 }
 
-/// Role `R`'s answer to a request for clearance, if it refuses program messages.
+/// Role `R`'s consent, at the config or to a request for clearance, if it refuses program
+/// messages.
 pub(crate) fn clears<R, C>(ctx: &Ctx, config: &C) -> Result<Vec<SyncMessage>, Refusal>
 where
     R: Hooks<C>,

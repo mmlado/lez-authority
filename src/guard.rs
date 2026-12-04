@@ -115,11 +115,7 @@ where
         let () = Rs::ROLES_CHECKED;
         let () = Rs::MARKS_CHECKED;
     }
-    let refuse = |error| Refusal {
-        role: Rs::ROOT,
-        prose: Rs::ROOT_PROSE,
-        error,
-    };
+    let refuse = root_refusal::<Rs, C, M>;
     let program = input.receiver.program_account_id;
     let config_actor = Actor::new(config_account(program, seed), program);
     let at_config = input.receiver == config_actor;
@@ -245,6 +241,41 @@ where
     }
 }
 
+/// A refusal in the root role's name.
+fn root_refusal<Rs, C, M>(error: AuthorityError) -> Refusal
+where
+    Rs: Roles<C, M>,
+{
+    Refusal {
+        role: Rs::ROOT,
+        prose: Rs::ROOT_PROSE,
+        error,
+    }
+}
+
+/// The config in `bytes`, refused when they do not decode.
+fn decoded<Rs, C, M>(bytes: &[u8]) -> Result<C, Refusal>
+where
+    Rs: Roles<C, M>,
+    C: BorshDeserialize,
+{
+    borsh::from_slice(bytes)
+        .map_err(|_| root_refusal::<Rs, C, M>(AuthorityError::ConfigDoesNotDecode))
+}
+
+/// The config on the config account, refused when the account is uninitialized or the config
+/// does not decode.
+fn initialized<Rs, C, M>(input: &ReceiveInput) -> Result<C, Refusal>
+where
+    Rs: Roles<C, M>,
+    C: BorshDeserialize,
+{
+    if input.pre_state.is_empty() {
+        return Err(root_refusal::<Rs, C, M>(AuthorityError::NotInitialized));
+    }
+    decoded::<Rs, C, M>(&input.pre_state)
+}
+
 /// A management operation at the config, which the root role's `Init` may create.
 fn manage<Rs, C, M>(
     input: &ReceiveInput,
@@ -258,19 +289,11 @@ where
     Rs: Roles<C, M>,
     C: BorshSerialize + BorshDeserialize + Default,
 {
-    let refuse = |error| Refusal {
-        role: Rs::ROOT,
-        prose: Rs::ROOT_PROSE,
-        error,
-    };
-    let pre: &[u8] = &input.pre_state;
-    let mut config: C = if pre.is_empty() {
-        if role != 0 || op != Op::Init {
-            return Err(refuse(AuthorityError::NotInitialized));
-        }
+    let refuse = root_refusal::<Rs, C, M>;
+    let mut config: C = if input.pre_state.is_empty() && role == 0 && op == Op::Init {
         C::default()
     } else {
-        borsh::from_slice(pre).map_err(|_| refuse(AuthorityError::ConfigDoesNotDecode))?
+        initialized::<Rs, C, M>(input)?
     };
     let ctx = Ctx {
         caller: Some(caller),
@@ -299,17 +322,7 @@ where
     C: BorshSerialize + BorshDeserialize + Default,
     M: Gated,
 {
-    let refuse = |error| Refusal {
-        role: Rs::ROOT,
-        prose: Rs::ROOT_PROSE,
-        error,
-    };
-    let pre: &[u8] = &input.pre_state;
-    if pre.is_empty() {
-        return Err(refuse(AuthorityError::NotInitialized));
-    }
-    let config: C =
-        borsh::from_slice(pre).map_err(|_| refuse(AuthorityError::ConfigDoesNotDecode))?;
+    let config: C = initialized::<Rs, C, M>(input)?;
     let ctx = Ctx {
         caller,
         config: config_actor,
@@ -319,9 +332,7 @@ where
     let mut sends = Rs::may_run(&ctx, &config, &message)?;
     let mut response = handler(input, message)?;
     if let Some(post) = &response.post_state {
-        let post: &[u8] = post;
-        let after: C =
-            borsh::from_slice(post).map_err(|_| refuse(AuthorityError::ConfigDoesNotDecode))?;
+        let after: C = decoded::<Rs, C, M>(post)?;
         Rs::unchanged(&after, &config)?;
     }
     sends.append(&mut response.sync_messages);
@@ -342,17 +353,7 @@ where
     Rs: Roles<C, M>,
     C: BorshSerialize + BorshDeserialize + Default,
 {
-    let refuse = |error| Refusal {
-        role: Rs::ROOT,
-        prose: Rs::ROOT_PROSE,
-        error,
-    };
-    let pre: &[u8] = &input.pre_state;
-    if pre.is_empty() {
-        return Err(refuse(AuthorityError::NotInitialized));
-    }
-    let config: C =
-        borsh::from_slice(pre).map_err(|_| refuse(AuthorityError::ConfigDoesNotDecode))?;
+    let config: C = initialized::<Rs, C, M>(input)?;
     let ctx = Ctx {
         caller: request.authorized.then_some(Caller {
             account: from.account_id,
@@ -623,8 +624,8 @@ pub trait Roles<C, M>: sealed::Sealed {
     /// Refuses a slot in `after` that differs from the same slot in `before`.
     #[doc(hidden)]
     fn unchanged(after: &C, before: &C) -> Result<(), Refusal>;
-    /// Whether a message handled away from the config asks it for clearance: a role refuses
-    /// program messages and the message is not exempt from it.
+    /// Whether a role refuses program messages and the message is not exempt from it. A message
+    /// handled away from the config then asks it for clearance.
     #[doc(hidden)]
     fn needs_clearance(message: &M) -> bool;
     /// The answer of the role that refuses program messages to a request for clearance, and the
