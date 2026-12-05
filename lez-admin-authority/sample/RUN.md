@@ -42,12 +42,12 @@ cargo run --release --manifest-path sample/runner/Cargo.toml -- \
   <PAYER>
 ```
 
-The runner prints the program, deployer, config, stranger and nominee account ids, one `included in block` line per step with the gas the wallet declared, and the config read back after each step. A step the guard must refuse first prints `refused in simulation with E<code>`, then is sent anyway with reverts allowed: the wallet simulates it a second time, and the runner prints its `included in block` line. The runner stops at the first step that does not behave.
+The runner prints the program, config, stranger and nominee account ids, one `included in block` line per step with the gas the wallet declared, and the config read back after each step that lands. The program's account is the deployer's. A step the guard must refuse first prints `refused in simulation with lez-authority/admin E<code>:`, then is sent anyway with reverts allowed: the wallet simulates it a second time, and the runner prints its `included in block` line. The runner reads the state of every actor the transaction names before and after it, and prints `nothing changed in 2 actors`. The runner stops at the first step that does not behave.
 
 ## 5. What to look for
 
 - The deployment: one transaction per segment, then the header.
-- Five refused steps: `stranger init` with E117, `stranger`, `nominee before accept` and `old admin` with E103, `after renounce` with E102. Each declares the whole 2,000,000 gas budget, and its read-back is unchanged.
+- Five refused steps: `stranger init` with E117, `stranger`, `nominee before accept` and `old admin` with E103, `after renounce` with E102. Each declares the whole 2,000,000 gas budget and ends with `nothing changed in 2 actors`.
 - `after init`: the admin slot held by the deployer, both values 0.
 - `the target's state`: `TargetState { value: 5 }` on the stranger's account.
 - In the sequencer terminal, each refused transaction's text with its code. The guest's panic line also prints in the runner's terminal twice per refused step, once for each simulation.
