@@ -87,7 +87,7 @@ Identity comes from the engine's `from` at every hop, never from a field in the 
 | [`sample`](sample/) | The reference program: an open setter, an admin-only setter, and a per-account value the admin sets on another account of the program. |
 | [`sample/core`](sample/core/) | The sample's types without guest code, so the runner and the tests share them. |
 | [`sample/methods`](sample/methods/) | Builds the sample into the program binary the loader deploys, and measures its [overhead](docs/overhead.md). A standalone workspace, needs the risc0 toolchain. |
-| [`sample/runner`](sample/runner/) | Drives the sample on a local dev sequencer through the LEZ wallet library: the reference client. A standalone workspace with its own lock, since it links the LEZ wallet stack. |
+| [`sample/runner`](sample/runner/) | Drives the sample on a local dev sequencer through the LEZ wallet library: the reference client, with its wallet calls in [`sample-runner-kit`](../sample-runner-kit/). A standalone workspace with its own lock, since it links the LEZ wallet stack. |
 | [`sample-minimal`](sample-minimal/) | The program above: one file, one account. |
 | [`ci/consumer-fixture`](ci/consumer-fixture/) | A downstream program on the published library, checked in CI and built as a guest weekly. |
 
@@ -131,7 +131,7 @@ There is no IDL and no CLI for 0.4 yet. A client builds a transaction with the L
 
 In wallet terms a seat is `AccountIdentity::Public(account).select_program_actor_state(program)`, the config is `AccountIdentity::PublicPda { program, seed }` on the same program without authorization, and a target the wallet holds the key for is `PublicNoSign`. The wallet supplies the config account's PDA evidence from the mention. A client crate that builds these for any program is [issue #1](https://github.com/mmlado/lez-admin-authority/issues/1).
 
-The wallet runs each transaction before it sends it. A transaction the guard refuses is not sent: the wallet returns `SimulatedRevert` with the refusal text, such as `lez-authority/admin E103: the signing account is not the admin`. With `set_allow_revert(true)` the wallet sends it anyway, and it is included, reverted, and charged its whole gas limit, with the text in the sequencer log. Read the config back with `get_account_view` on the config actor and decode your `Config`. The runner checks each refused step both ways. [`sample/RUN.md`](sample/RUN.md) walks through a run on a local dev sequencer.
+The wallet runs each transaction before it sends it. A transaction the guard refuses is not sent: the wallet returns `SimulatedRevert` with the refusal text, such as `lez-authority/admin E103: the signing account is not the admin`. With `set_allow_revert(true)` the wallet sends it anyway, and it is included, reverted, and charged its whole gas limit, with the text in the sequencer log. Read the config back with `get_account_view` on the config actor and decode your `Config`. The runner checks each refused step both ways, through [`sample-runner-kit`](../sample-runner-kit/src/lib.rs), which holds the wallet calls of both samples' runners. [`sample/RUN.md`](sample/RUN.md) walks through a run on a local dev sequencer.
 
 ## Testing the reject
 
@@ -264,7 +264,7 @@ About 10,000 cycles is the floor of any execution of this guest, the admin check
 - A one-step transfer. Nominate and accept is the one handover.
 - A check inside a handler arm, or one that depends on the message's data or the program's state. The guard checks each message by its variant, before the handler.
 - `Init` with the program's own settings. `Init` writes `Config::default()` with the admin installed, and the settings follow as admin-only messages.
-- A client crate or CLI: [issue #1](https://github.com/mmlado/lez-admin-authority/issues/1). The runner is the reference client.
+- A client crate or CLI: [issue #1](https://github.com/mmlado/lez-admin-authority/issues/1). The runner, with its wallet calls in [`sample-runner-kit`](../sample-runner-kit/), is the reference client.
 - The level 3 SPEL shim.
 - A freeze role. It is [lez-freeze-authority](../lez-freeze-authority/README.md), a second role of lez-authority beside the admin, composed through traits ([lez-authority ADR-0003](../docs/adr/0003-roles-compose-through-traits.md)).
 
