@@ -1196,10 +1196,7 @@ dependencies = [
 name = "lez-admin-authority-macros"
 version = "0.2.0"
 dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
+ "lez-authority-macro-support",
 ]
 
 [[package]]
@@ -1211,7 +1208,9 @@ dependencies = [
  "lez-authority-core",
  "lez-authority-macros",
  "lez-authority-world",
+ "proc-macro2",
  "risc0-zkvm",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1223,13 +1222,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "lez-authority-macros"
+name = "lez-authority-macro-support"
 version = "0.2.0"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
  "toml_edit",
+]
+
+[[package]]
+name = "lez-authority-macros"
+version = "0.2.0"
+dependencies = [
+ "lez-authority-macro-support",
 ]
 
 [[package]]
@@ -1544,6 +1550,15 @@ dependencies = [
  "borsh",
  "lee_core",
  "lez-sample-authority",
+]
+
+[[package]]
+name = "program-renamed-admin"
+version = "0.0.0"
+dependencies = [
+ "borsh",
+ "lee_core",
+ "lez-admin-authority",
 ]
 
 [[package]]

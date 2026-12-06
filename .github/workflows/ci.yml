@@ -52,7 +52,7 @@ jobs:
           grep -q 'due to 5 previous errors' "$RUNNER_TEMP/must-fail.txt"
       - name: No role crate in the engine's dependency tree
         run: |
-          cargo tree --locked -p lez-authority -p lez-authority-macros -e normal,build,dev --target all --prefix none > "$RUNNER_TEMP/engine-tree.txt"
+          cargo tree --locked -p lez-authority -p lez-authority-macros -p lez-authority-macro-support -e normal,build,dev --target all --prefix none > "$RUNNER_TEMP/engine-tree.txt"
           if grep -E '^lez-[a-z0-9-]+-authority' "$RUNNER_TEMP/engine-tree.txt"; then exit 1; fi
 
   consumer-check:

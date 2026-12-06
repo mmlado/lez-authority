@@ -1,0 +1,5 @@
+# The macros expand in a library
+
+A role crate's attribute is the guard with that crate's role as the program's one role, and a proc macro can reach another proc macro only by emitting it. So the admin attribute emitted `#[guard(..)]`, found lez-admin-authority with a lookup of its own, and parsed the guard's arguments a second time to refuse `roles(..)`. Two rules then decided how one program names its dependencies, and only the engine's had fixtures. The expansion of `guard`, `HasSlot` and `Gated` is now in lez-authority-macro-support, in `macros/support/`, as functions over token streams, with the manifest lookup in a file of its own. lez-authority-macros holds the three entry points and calls it. A role crate's macro crate calls `role_guard` with its package, its role and its attribute's name, and the support crate finds the role crate under the engine's rule, reaches lez-authority through it and refuses `roles(..)` in the attribute's name.
+
+The support crate is for the macro crates of this repository and is outside the versioning promise. A program never names it.

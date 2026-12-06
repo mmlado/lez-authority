@@ -11,6 +11,7 @@ readme = "README.md"
 members = [
     "core",
     "macros",
+    "macros/support",
     "world",
     "fixtures/lez-sample-authority",
     "fixtures/by-name",
@@ -23,6 +24,7 @@ members = [
     "lez-admin-authority/sample",
     "lez-admin-authority/sample/core",
     "lez-admin-authority/sample-minimal",
+    "lez-admin-authority/fixtures/renamed-admin",
     "lez-freeze-authority/lez-freeze-authority",
     "lez-freeze-authority/sample",
     "lez-freeze-authority/sample/core",
@@ -56,3 +58,6 @@ risc0-zkvm = { version = "3.0.5", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 lez-authority-world.workspace = true
+# src/tests/layers.rs reads the engine's source with these.
+proc-macro2 = "1"
+syn = "2"
