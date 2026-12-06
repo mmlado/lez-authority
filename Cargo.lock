@@ -1208,7 +1208,9 @@ dependencies = [
  "lez-authority-core",
  "lez-authority-macros",
  "lez-authority-world",
+ "proc-macro2",
  "risc0-zkvm",
+ "syn 2.0.119",
 ]
 
 [[package]]
