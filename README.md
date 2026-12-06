@@ -152,7 +152,7 @@ The engine stands in five layers, each naming only the layers below it ([lez-aut
 
 The SPEL line is spel-authority, spel-admin-authority and spel-freeze-authority at v0.2.0, on SPEL v0.7.0.
 
-The core is a crate of its own, so the compiler keeps it from naming anything above it. The other four are modules of lez-authority, and [`src/tests/layers.rs`](src/tests/layers.rs) fails on a module that names one above it, by a path, an alias or a glob of the crate root, a method or const a module above adds to one of its types, a trait a module above implements for one of them, a path in an attribute, or a doc link. It also fails on code it cannot read, such as an included file, a doc comment in a block, or an attribute on a module's declaration. A program sees one flat API, since lez-authority re-exports every item at its root.
+The core is a crate of its own, so the compiler keeps it from naming anything above it. The other four are modules of lez-authority, and [`src/tests/layers.rs`](src/tests/layers.rs) fails on a module that names one above it, by a path, an alias or a glob of the crate root, a method or const a module above adds to one of its types, a trait a module above implements for one of them, a path in an attribute, or a doc link. It also fails on code it cannot read, such as an included file, a doc attribute whose value is not a string, or an attribute on a module's declaration. A program sees one flat API, since lez-authority re-exports every item at its root.
 
 ## The macros
 
