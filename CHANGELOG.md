@@ -18,6 +18,7 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 - `lez-authority-core`, a crate of this workspace in `core/`, which holds what a role is, its slot and holder, the init gate and the refusal table, and depends on borsh and `lee_core` only. lez-authority re-exports each item under the name it had.
 - `AuthoritySlot::install`, `nominate`, `accept` and `renounce`, the holder's transitions. The guard calls install, nominate and renounce after the role's policy. It calls accept once the sender came through its seat, and the slot takes it from the pending nominee alone, with the seed proof for a PDA.
 - `Hooks<C>: Policy<C>`, the trait for what a role adds to the guard beside its policy.
+- `lez-authority-macro-support`, a crate of this workspace in `macros/support/`, which holds what the macros expand to ([lez-authority ADR-0010](docs/adr/0010-the-macros-expand-in-a-library.md)). It is for this repository's macro crates and outside the versioning promise.
 
 #### Changed
 
@@ -35,6 +36,7 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 
 - The crate lives in `lez-admin-authority/` of this repository, and a program depends on it through this repository's URL and tag.
 - lez-authority comes in by path, at the same version, in place of its `v0.2.0` tag.
+- The `admin` attribute finds lez-admin-authority under the rule the engine's macros use, in place of `proc-macro-crate`. The key every build links wins over a dev-dependency's, a build script looks in its build-dependencies, and a manifest without the crate is an error that names the manifest.
 - The sample's packages are `admin-sample`, `admin-sample-core`, `admin-sample-minimal`, `admin-sample-methods` and `admin-sample-runner`. The runner is a workspace of its own, with its own lock and audit policy, and the methods crate's lock is tracked, with an audit policy of its own.
 
 ## [0.2.0] - 2026-11-11
