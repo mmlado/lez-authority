@@ -11,6 +11,7 @@ readme = "README.md"
 members = [
     "core",
     "macros",
+    "macros/support",
     "world",
     "fixtures/lez-sample-authority",
     "fixtures/by-name",
@@ -23,6 +24,7 @@ members = [
     "lez-admin-authority/sample",
     "lez-admin-authority/sample/core",
     "lez-admin-authority/sample-minimal",
+    "lez-admin-authority/fixtures/renamed-admin",
     "lez-freeze-authority/lez-freeze-authority",
     "lez-freeze-authority/sample",
     "lez-freeze-authority/sample/core",

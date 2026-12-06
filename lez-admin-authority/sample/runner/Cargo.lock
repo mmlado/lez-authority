@@ -3747,10 +3747,7 @@ dependencies = [
 name = "lez-admin-authority-macros"
 version = "0.2.0"
 dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
+ "lez-authority-macro-support",
 ]
 
 [[package]]
@@ -3773,13 +3770,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "lez-authority-macros"
+name = "lez-authority-macro-support"
 version = "0.2.0"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
  "toml_edit 0.25.17+spec-1.1.0",
+]
+
+[[package]]
+name = "lez-authority-macros"
+version = "0.2.0"
+dependencies = [
+ "lez-authority-macro-support",
 ]
 
 [[package]]

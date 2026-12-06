@@ -277,7 +277,7 @@ The `lee_core` dependency pins logos-execution-zone at its `v0.4.0-rc3` tag. A c
 
 ## Development
 
-The workspace holds the three crates, the engine's test fixtures, and each sample's program, types and smallest program. Its tests run on the host, on the same code the guests run:
+The workspace holds the three crates, the macros' expansion in lez-authority-macro-support ([lez-authority ADR-0010](docs/adr/0010-the-macros-expand-in-a-library.md)), the engine's and the admin's test fixtures, and each sample's program, types and smallest program. Its tests run on the host, on the same code the guests run:
 
 ```bash
 cargo fmt --all --check

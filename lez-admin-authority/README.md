@@ -84,6 +84,7 @@ Identity comes from the engine's `from` at every hop, never from a field in the 
 | --- | --- |
 | [`lez-admin-authority`](lez-admin-authority/) | The library: the `Admin` role and its rules, `AdminOp` and `admin_op` for clients, the `admin` attribute, and what a program needs from lez-authority, the derives among it. |
 | [`lez-admin-authority-macros`](lez-admin-authority-macros/) | The `admin` attribute: lez-authority's `guard` with the admin as the role. |
+| [`fixtures/renamed-admin`](fixtures/renamed-admin/) | A program that names this crate under another key and uses the attribute, compiled with the workspace's tests. |
 | [`sample`](sample/) | The reference program: an open setter, an admin-only setter, and a per-account value the admin sets on another account of the program. |
 | [`sample/core`](sample/core/) | The sample's types without guest code, so the runner and the tests share them. |
 | [`sample/methods`](sample/methods/) | Builds the sample into the program binary the loader deploys, and measures its [overhead](docs/overhead.md). A standalone workspace, needs the risc0 toolchain. |
