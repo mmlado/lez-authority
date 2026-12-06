@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
+
 /// The engine's modules, from the bottom.
 const LAYERS: [(&str, &str); 4] = [
     ("wire", include_str!("../wire.rs")),
@@ -25,129 +27,101 @@ enum Token<'a> {
 
 use Token::{Ident, Path, Punct, Str};
 
-/// A source's code as tokens, without comments, and the text of its line doc comments.
+/// A source's code as tokens, and the text of its doc comments and of its doc attributes that
+/// hold a string.
 struct Lexed<'a> {
     tokens: Vec<Token<'a>>,
     docs: Vec<&'a str>,
-    /// Doc comments written as `/** */` or `/*! */`.
-    block_docs: usize,
 }
 
-fn lex(source: &str) -> Lexed<'_> {
+/// `source` as proc-macro2 reads it, each group between its delimiters.
+fn lex(source: &str) -> Lexed<'static> {
+    let stream: TokenStream = source.parse().unwrap_or_else(|error| panic!("{error}"));
     let mut lexed = Lexed {
         tokens: Vec::new(),
         docs: Vec::new(),
-        block_docs: 0,
     };
-    let mut rest = source;
-    while let Some(c) = rest.chars().next() {
-        if let Some(comment) = rest.strip_prefix("//") {
-            let line = &comment[..comment.find('\n').unwrap_or(comment.len())];
-            if let Some(doc) = line.strip_prefix(['/', '!']) {
-                lexed.docs.push(doc);
-            }
-            rest = &comment[line.len()..];
-        } else if rest.starts_with("/*") {
-            if rest.starts_with("/*!")
-                || (rest.starts_with("/**") && !rest[3..].starts_with(['*', '/']))
-            {
-                lexed.block_docs += 1;
-            }
-            rest = after_block_comment(rest);
-        } else if let Some(string) = rest.strip_prefix('"') {
-            rest = after_string(string);
-            let text = &string[..string.len() - rest.len()];
-            lexed
-                .tokens
-                .push(Str(text.strip_suffix('"').unwrap_or(text)));
-        } else if let Some(quoted) = rest.strip_prefix('\'') {
-            rest = after_char_or_lifetime(quoted);
-        } else if c.is_alphabetic() || c == '_' {
-            let (ident, after) = rest.split_at(ident_end(rest));
-            let hashes = after.len() - after.trim_start_matches('#').len();
-            if matches!(ident, "r" | "br" | "cr") && after[hashes..].starts_with('"') {
-                let close = format!("\"{}", "#".repeat(hashes));
-                let body = &after[hashes + 1..];
-                rest = match body.find(&close) {
-                    Some(at) => {
-                        lexed.tokens.push(Str(&body[..at]));
-                        &body[at + close.len()..]
-                    }
-                    None => "",
-                };
-            } else if ident == "r" && hashes == 1 && ident_end(&after[1..]) > 0 {
-                // A raw identifier names what its plain spelling names.
-                let (raw, after) = after[1..].split_at(ident_end(&after[1..]));
-                lexed.tokens.push(Ident(raw));
-                rest = after;
-            } else {
-                lexed.tokens.push(Ident(ident));
-                rest = after;
-            }
-        } else if c.is_ascii_digit() {
-            rest = rest.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
-        } else if let Some(after) = rest.strip_prefix("::") {
-            lexed.tokens.push(Path);
-            rest = after;
-        } else {
-            if !c.is_whitespace() {
-                lexed.tokens.push(Punct(c));
-            }
-            rest = &rest[c.len_utf8()..];
-        }
-    }
+    tokenize(stream, &mut lexed);
     lexed
 }
 
-fn ident_end(source: &str) -> usize {
-    if !source.starts_with(|c: char| c.is_alphabetic() || c == '_') {
-        return 0;
-    }
-    source
-        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .unwrap_or(source.len())
-}
-
-fn after_block_comment(mut rest: &str) -> &str {
-    let mut depth = 0;
-    while let Some(c) = rest.chars().next() {
-        if let Some(after) = rest.strip_prefix("/*") {
-            depth += 1;
-            rest = after;
-        } else if let Some(after) = rest.strip_prefix("*/") {
-            depth -= 1;
-            rest = after;
-            if depth == 0 {
-                break;
+fn tokenize(stream: TokenStream, lexed: &mut Lexed<'static>) {
+    let trees: Vec<TokenTree> = stream.into_iter().collect();
+    let mut at = 0;
+    while at < trees.len() {
+        match &trees[at] {
+            TokenTree::Ident(ident) => {
+                let name = ident.to_string();
+                // A raw identifier names what its plain spelling names.
+                let name = leak(name.strip_prefix("r#").unwrap_or(&name));
+                lexed.tokens.push(Ident(name));
             }
-        } else {
-            rest = &rest[c.len_utf8()..];
+            TokenTree::Punct(punct) => match (punct.as_char(), trees.get(at + 1)) {
+                (':', Some(TokenTree::Punct(next)))
+                    if punct.spacing() == Spacing::Joint && next.as_char() == ':' =>
+                {
+                    lexed.tokens.push(Path);
+                    at += 1;
+                }
+                // A lifetime names nothing the check reads.
+                ('\'', _) => at += 1,
+                ('#', _) => match doc(&trees, at) {
+                    Some((text, end)) => {
+                        lexed.docs.push(text);
+                        at = end;
+                    }
+                    None => lexed.tokens.push(Punct('#')),
+                },
+                (c, _) => lexed.tokens.push(Punct(c)),
+            },
+            TokenTree::Literal(literal) => lexed.tokens.extend(string(literal).map(Str)),
+            TokenTree::Group(group) => {
+                let (open, close) = match group.delimiter() {
+                    Delimiter::Parenthesis => ("(", ")"),
+                    Delimiter::Brace => ("{", "}"),
+                    Delimiter::Bracket => ("[", "]"),
+                    Delimiter::None => ("", ""),
+                };
+                lexed.tokens.extend(open.chars().map(Punct));
+                tokenize(group.stream(), lexed);
+                lexed.tokens.extend(close.chars().map(Punct));
+            }
         }
+        at += 1;
     }
-    rest
 }
 
-fn after_string(mut rest: &str) -> &str {
-    while let Some(at) = rest.find(['"', '\\']) {
-        if !rest[at..].starts_with('\\') {
-            return &rest[at + 1..];
+/// The text of the doc attribute that starts at `trees[at]`, and where its brackets stand.
+fn doc(trees: &[TokenTree], at: usize) -> Option<(&'static str, usize)> {
+    let bang = matches!(trees.get(at + 1), Some(TokenTree::Punct(bang)) if bang.as_char() == '!');
+    let open = at + 1 + usize::from(bang);
+    let Some(TokenTree::Group(group)) = trees.get(open) else {
+        return None;
+    };
+    let inside: Vec<TokenTree> = group.stream().into_iter().collect();
+    match inside.as_slice() {
+        [
+            TokenTree::Ident(doc),
+            TokenTree::Punct(equals),
+            TokenTree::Literal(text),
+        ] if group.delimiter() == Delimiter::Bracket && doc == "doc" && equals.as_char() == '=' => {
+            Some((string(text)?, open))
         }
-        let escaped = rest[at + 1..].chars().next().map_or(0, char::len_utf8);
-        rest = &rest[at + 1 + escaped..];
+        _ => None,
     }
-    ""
 }
 
-fn after_char_or_lifetime(rest: &str) -> &str {
-    let mut chars = rest.chars();
-    match chars.next() {
-        Some('\\') => {
-            let escaped = &rest[1 + chars.next().map_or(0, char::len_utf8)..];
-            escaped.find('\'').map_or("", |at| &escaped[at + 1..])
-        }
-        Some(c) if chars.next() == Some('\'') => &rest[c.len_utf8() + 1..],
-        _ => rest.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_'),
+/// A string literal's text.
+fn string(literal: &proc_macro2::Literal) -> Option<&'static str> {
+    match syn::Lit::new(literal.clone()) {
+        syn::Lit::Str(text) => Some(leak(&text.value())),
+        _ => None,
     }
+}
+
+/// Token borrows its text and proc-macro2's text is owned, so it is kept for the whole run.
+fn leak(text: &str) -> &'static str {
+    Box::leak(text.to_owned().into_boxed_str())
 }
 
 /// What an open brace belongs to.
@@ -305,18 +279,15 @@ struct Above<'a> {
 /// module of `below`, the module's own included, and each place it holds code this test cannot
 /// read.
 fn names_above(source: &str, below: &[&str], above: &Above) -> Vec<String> {
-    let Lexed {
-        tokens,
-        docs,
-        block_docs,
-    } = lex(source);
-    let mut found = vec!["writes a doc comment this test does not read".to_string(); block_docs];
+    let Lexed { tokens, docs } = lex(source);
+    let mut found = Vec::new();
     let framed = framed(&tokens);
     let mut at = 0;
     while at < tokens.len() {
         let (token, next) = (tokens[at], tokens.get(at + 1));
         let depth = framed[at].1.iter().filter(|f| **f == Frame::Module).count();
-        if token == Ident("use") {
+        // `use<..>` is a precise-capturing bound, not an import.
+        if token == Ident("use") && next != Some(&Punct('<')) {
             let end = tokens[at..]
                 .iter()
                 .position(|token| *token == Punct(';'))
@@ -360,7 +331,12 @@ fn names_above(source: &str, below: &[&str], above: &Above) -> Vec<String> {
         }
         at += 1;
     }
-    for link in docs.iter().flat_map(|doc| links(doc)) {
+    // A link's target may stand on the line after its `](` or `]:`.
+    let text = (docs.iter().flat_map(|doc| doc.lines()))
+        .map(without_gutter)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for link in links(&text) {
         if path_names_above(link, below, above) {
             found.push(format!("links to `{link}`"));
         }
@@ -382,7 +358,8 @@ fn attribute_names_above(tokens: &[Token], below: &[&str], above: &Above) -> Vec
     let rest = skip_group(&tokens[open..], '[', ']');
     let attribute = &tokens[open..tokens.len() - rest.len()];
     let mut found = Vec::new();
-    if let [_, Ident("doc"), Punct('='), ..] = attribute {
+    // rustdoc also reads a doc inside `cfg_attr`.
+    if (attribute.windows(2)).any(|pair| matches!(pair, [Ident("doc"), Punct('=')])) {
         found.push("writes a doc attribute this test does not read".into());
     }
     for token in attribute {
@@ -476,7 +453,10 @@ fn root_named(path: &[Token], depth: usize, below: &[&str]) -> Option<String> {
 
 /// Whether a doc link or a path in an attribute names something above.
 fn path_names_above(text: &str, below: &[&str], above: &Above) -> bool {
-    let path = text.rsplit('@').next().unwrap_or(text);
+    // rustdoc reads a target past leading spaces and an opening `<`.
+    let path = (text.rsplit('@').next().unwrap_or(text))
+        .trim()
+        .trim_start_matches('<');
     if path.contains("://") {
         return false;
     }
@@ -497,25 +477,29 @@ fn path_names_above(text: &str, below: &[&str], above: &Above) -> bool {
     named_above || segments.iter().any(|segment| above.added.contains(segment))
 }
 
-/// The text of each bracket in a doc line, the target of each `[..](x)`, and that of a
-/// `[..]: x` definition.
+/// The text of each bracket on a line of `doc`, and the first word after each `](` and `]:`,
+/// which may stand on the next line.
 fn links(doc: &str) -> Vec<&str> {
     let mut links = Vec::new();
-    for (at, _) in doc.match_indices('[') {
-        if let Some(end) = doc[at + 1..].find(']') {
-            links.push(doc[at + 1..at + 1 + end].trim_matches('`'));
+    for line in doc.lines() {
+        for (at, _) in line.match_indices('[') {
+            if let Some(end) = line[at + 1..].find(']') {
+                links.push(line[at + 1..at + 1 + end].trim_matches('`'));
+            }
         }
     }
-    for (at, _) in doc.match_indices("](") {
-        if let Some(end) = doc[at + 2..].find(')') {
-            links.push(doc[at + 2..at + 2 + end].trim_matches(['<', '>']));
-        }
-    }
-    let definition = doc.trim_start().strip_prefix('[');
-    if let Some((_, target)) = definition.and_then(|rest| rest.split_once("]:")) {
-        links.extend(target.split_whitespace().next());
+    for (at, marker) in doc.match_indices("](").chain(doc.match_indices("]:")) {
+        let mut words = doc[at + marker.len()..].split(|c: char| c.is_whitespace() || c == ')');
+        let target = words.find(|word| !word.is_empty());
+        links.extend(target.map(|target| target.trim_matches(['<', '>'])));
     }
     links
+}
+
+/// A doc line without the `*` rustdoc drops from the start of a block doc's lines.
+fn without_gutter(line: &str) -> &str {
+    let line = line.trim_start();
+    line.strip_prefix('*').unwrap_or(line)
 }
 
 /// What each layer must not name.
@@ -662,10 +646,27 @@ fn the_check_finds_each_way_up() {
         "/// See [`hooks`].\nfn f() {}",
         "/** Runs under [`Hooks`]. */\nfn f() {}",
         "/*! Runs under [`Hooks`]. */",
+        "/**\n * Runs under [the hooks][h].\n *\n * [h]: crate::hooks::Hooks\n */\nfn f() {}",
+        "/** Runs under [the hooks](\ncrate::hooks::Hooks). */\nfn f() {}",
+        "/**\n * Runs under [the hooks][h].\n *\n * [h]:\n * crate::hooks::Hooks\n */\nfn f() {}",
+        "/**\n * Runs under [the hooks][h].\n *\n * [h]: <crate::hooks::Hooks>\n */\nfn f() {}",
+        "/** Runs under [the hooks]( crate::hooks::Hooks). */\nfn f() {}",
+        "/// Runs under [the hooks](\n/// crate::hooks::Hooks).\nfn f() {}",
+        "/// Runs under [the hooks][h].\n///\n/// > [h]: crate::hooks::Hooks\nfn f() {}",
         "#[doc = \"Runs under [`Hooks`].\"]\nfn f() {}",
+        "#[doc = \"Runs under [the hooks](\\ncrate::hooks::Hooks).\"]\nfn f() {}",
         "fn f<'a>(_: &'a str) { let _ = '\"'; crate::hooks::own_actor(); }",
         "fn f() { let _ = r#\"a\"b\"#; crate::hooks::own_actor(); }",
         r##"const A: &core::ffi::CStr = cr#"""#; fn f() { crate::hooks::own_actor(); }"##,
+        "fn f() { assert!(crate::hooks::own_actor()); }",
+        "fn f(ctx: &Ctx) { assert!(ctx.own_message::<R>(KEY, Vec::new())); }",
+        "fn f() { assert!(matches!(KIND, Ctx::own_message)); }",
+        "fn f() { vec![super::hooks::own_actor()]; }",
+        "fn f() -> impl Sized + use<> { let _ = crate::hooks::own_actor(); }",
+        "m! { mod inner { use super::super::*; } }",
+        "m! { use crate::{wire::Op, hooks::Hooks}; }",
+        "m! { mod hidden; }",
+        "m! { #[borsh(serialize_with = \"crate::hooks::own_actor\")] struct S; }",
     ] {
         assert_eq!(names_above(source, &below, &above).len(), 1, "{source}");
     }
@@ -682,10 +683,46 @@ fn the_check_finds_each_way_up() {
         "/// See [`Ctx::check`] and [the guard](https://example.org/a::Hooks).\nfn f() {}",
         "/// A `[u8; 32]` key.\nfn f() {}",
         "fn f<'a>(c: &'a str) -> char { 'h' }",
+        "fn f() { assert!(crate::wire::sent(), \"crate::hooks\"); }",
+        "m! { mod inner { use super::*; } }",
+        "m! { use crate::{wire::{self, Op}, policy::Ctx}; }",
+        "//// See [`Hooks`].\nfn f() {}",
     ] {
         assert_eq!(
             names_above(source, &below, &above),
             Vec::<String>::new(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn the_check_reads_each_form_of_doc() {
+    let above = above(&defined_layers(), 1);
+    let below = ["wire", "policy"];
+    for source in [
+        "/// Runs under [`Hooks`].\nfn f() {}",
+        "//! Runs under [`Hooks`].",
+        "/** Runs under [`Hooks`]. */\nfn f() {}",
+        "/*! Runs under [`Hooks`]. */",
+        "#[doc = \"Runs under [`Hooks`].\"]\nfn f() {}",
+        "m! { /// Runs under [`Hooks`].\n fn f() {} }",
+    ] {
+        assert_eq!(
+            names_above(source, &below, &above),
+            ["links to `Hooks`"],
+            "{source}"
+        );
+    }
+    for source in [
+        "#[doc = include_str!(\"other.md\")]\nfn f() {}",
+        "m! { #[doc = concat!(\"Runs\")] fn f() {} }",
+        "#[cfg_attr(all(), doc = \"Runs under [`Hooks`].\")]\nfn f() {}",
+        "#[cfg_attr(all(), doc = include_str!(\"../notes.md\"))]\nfn f() {}",
+    ] {
+        assert_eq!(
+            names_above(source, &below, &above),
+            ["writes a doc attribute this test does not read"],
             "{source}"
         );
     }
@@ -710,6 +747,9 @@ fn the_check_finds_what_a_module_adds_below() {
         "impl Ctx { pub(crate) fn gate(&self) {} }",
         "impl std::fmt::Display for Op {}",
         "impl<'a> From<&'a str> for &'a mut Op {}",
+        "fn f() { impl Ctx { fn gate(&self) {} } }",
+        "m! { impl Ctx { fn gate(&self) {} } }",
+        "m! { impl<'a> From<&'a str> for &'a mut Op {} }",
     ] {
         assert_eq!(adds(source).len(), 1, "{source}");
     }
@@ -717,6 +757,7 @@ fn the_check_finds_what_a_module_adds_below() {
         "impl Ctx { fn own_message(&self) {} }",
         "impl<A> Roles for (A,) {}",
         "struct Op; impl Display for Op {}",
+        "m! { struct Op; impl Display for Op {} }",
     ] {
         assert_eq!(adds(source), Vec::<String>::new(), "{source}");
     }
@@ -731,6 +772,10 @@ fn the_check_finds_what_lib_rs_hides() {
     ] {
         assert_eq!(lib_declares(source).1.len(), 1, "{source}");
     }
-    let plain = "#[cfg(test)]\nmod tests;\npub mod wire;\nmod policy;";
-    assert_eq!(lib_declares(plain).1, Vec::<String>::new());
+    for plain in [
+        "#[cfg(test)]\nmod tests;\npub mod wire;\nmod policy;",
+        "/// The codec.\nmod wire;",
+    ] {
+        assert_eq!(lib_declares(plain).1, Vec::<String>::new(), "{plain}");
+    }
 }
