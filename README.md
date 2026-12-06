@@ -265,7 +265,7 @@ A PDA holder's grant comes with the call, so the handler, and every program it c
 - A check inside a handler arm, or one that depends on the message's data. The guard checks a message by its variant and by what the roles keep in their slots, so a conditional rule splits into an open variant and an `#[only(R)]` one. A role that watches state sees only the state of the actor the handler runs at, before and after it, never the message.
 - The root role's `Init` with the program's own settings. It writes the config's `Default` with the holder installed, so make the default a safe state and set the rest with `#[only(R)]` messages.
 - Private holders and private config accounts.
-- Client code beyond `Wire::op` and `own_actor`. The admin's sample runner, [`lez-admin-authority/sample/runner`](lez-admin-authority/sample/runner/), is the reference client.
+- Client code beyond `Wire::op` and `own_actor`. The admin's sample runner, [`lez-admin-authority/sample/runner`](lez-admin-authority/sample/runner/), with its wallet calls in [`sample-runner-kit`](sample-runner-kit/src/lib.rs), is the reference client.
 
 ## Versioning and stability
 
@@ -294,7 +294,7 @@ cargo check --locked -p must-fail --features broken
 
 The engine's and the freeze's tests run programs in a world, lez-authority-world in [`world/`](world/), which hands each transaction to LEZ's own executor ([lez-authority ADR-0009](docs/adr/0009-tests-run-programs-through-lez-s-own-executor.md)). It is test support and outside the versioning promise, so the samples do not depend on it and deliver their messages themselves.
 
-Each sample's runner is a workspace of its own, since it links the LEZ wallet stack, which needs `libpcsclite-dev` and is slow. A runner needs `r0vm` on its `PATH` when it runs, because the wallet runs each call through it before sending:
+Each sample's runner is a workspace of its own, since it links the LEZ wallet stack, which needs `libpcsclite-dev` and is slow. Both build on [`sample-runner-kit`](sample-runner-kit/), which deploys the program and makes the wallet calls. A runner needs `r0vm` on its `PATH` when it runs, because the wallet runs each call through it before sending:
 
 ```bash
 cargo build --release --locked --manifest-path lez-admin-authority/sample/runner/Cargo.toml

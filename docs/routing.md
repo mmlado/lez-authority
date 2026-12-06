@@ -234,4 +234,4 @@ Verified by the engine's and the admin's host tests. Not yet run on a sequencer:
 | Evidence | the config account's PDA evidence on its first write. A target that is a key account the wallet holds was admitted as a non-signing public account |
 | Fee | a fee declaration whose payer signs and has a nonce. The wallet runs the call first and declares the cycles it measured plus 25 percent, see the admin's [overhead numbers](../lez-admin-authority/docs/overhead.md). It does not send a call that reverts unless the client allows it, and such a call pays its whole gas limit |
 
-The LEZ wallet library builds all of this from account mentions. The admin's sample runner, [`lez-admin-authority/sample/runner`](../lez-admin-authority/sample/runner/), is the reference client.
+The LEZ wallet library builds all of this from account mentions. The admin's sample runner, [`lez-admin-authority/sample/runner`](../lez-admin-authority/sample/runner/), with its wallet calls in [`sample-runner-kit`](../sample-runner-kit/src/lib.rs), is the reference client.

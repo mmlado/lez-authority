@@ -23,13 +23,9 @@ version = "0.1.0"
 dependencies = [
  "admin-sample-core",
  "anyhow",
- "borsh",
- "lee_core",
  "lez-admin-authority",
- "program_loader_core",
- "risc0-binfmt",
+ "sample-runner-kit",
  "tokio",
- "wallet",
 ]
 
 [[package]]
@@ -7138,6 +7134,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "sample-runner-kit"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "borsh",
+ "lee_core",
+ "program_loader_core",
+ "risc0-binfmt",
+ "sequencer_service_rpc",
+ "wallet",
 ]
 
 [[package]]
