@@ -25,6 +25,7 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 - The guard requires `Hooks<C>` of every role. A role that adds nothing to the guard implements it empty, as `impl<C: HasSlot<R>> Hooks<C> for R {}`.
 - `AuthoritySlot::check` takes the account and its via by reference, in place of a `Caller`.
 - The engine's code is four modules, `wire`, `policy`, `hooks` and `guard`, each naming only those below it, which a test checks ([lez-authority ADR-0008](docs/adr/0008-the-engine-stands-in-layers-that-import-downward.md)). Every item keeps its path at the crate root.
+- The macros look for an inherited dependency in the workspace root a manifest names in `package.workspace`, before the manifest's ancestors.
 
 ### lez-admin-authority
 
