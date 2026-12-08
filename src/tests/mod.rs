@@ -355,7 +355,7 @@ fn two(second: Option<AccountId>) -> Two {
     }
 }
 
-// A role whose slot holds more than its holder, as a freeze authority's holds what it froze.
+// A role whose slot holds more than its holder.
 
 struct Marking;
 
