@@ -154,8 +154,10 @@ impl Ctx {
 
 /// The actor of role `R`'s own messages for `key`, in the program whose config actor is
 /// `config`: a PDA of the program, under a seed hashed from a fixed tag, the config's account,
-/// `key` and the role's name. Only `R`'s own messages for `key` run there, and a client lists it
-/// in a transaction that reaches it.
+/// `key` and the role's name. No other own message runs there, and a client lists it in a
+/// transaction that reaches it. A program message runs the handler there as at any other actor,
+/// so a role keeps the program off its state there through [`Hooks::may_handle`] and
+/// [`Hooks::may_write`].
 #[must_use]
 pub fn own_actor<R: Role>(config: Actor, key: &[u8; 32]) -> Actor {
     own_actor_and_seed(R::NAME, config, key).0

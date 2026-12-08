@@ -170,8 +170,8 @@ impl AuthoritySlot {
 }
 
 /// What a role keeps in its slot: the holder part, which the guard's operations and checks
-/// work on, and whatever else the role keeps there, such as the accounts a freeze authority
-/// froze. A role that keeps only its holder takes [`AuthoritySlot`] itself. The guard
+/// work on, and whatever else the role keeps there, such as whether a freeze authority froze
+/// the program. A role that keeps only its holder takes [`AuthoritySlot`] itself. The guard
 /// refuses a handler that changed any part of a slot.
 pub trait Slot: PartialEq {
     /// The holder part.

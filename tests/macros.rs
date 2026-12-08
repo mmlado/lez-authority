@@ -36,7 +36,7 @@ impl<C: HasSlot<Second>> Hooks<C> for Second {
     const REFUSES_MESSAGES: bool = true;
 }
 
-/// A role that keeps more than its holder, as a freeze authority keeps what it froze.
+/// A role that keeps more than its holder.
 struct Third;
 
 impl Role for Third {
