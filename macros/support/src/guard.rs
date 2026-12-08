@@ -136,8 +136,8 @@ pub(crate) fn guard_handler(
     let root_check = quote_spanned! {at_roles=>
         const _: () = <(#(#roles,)*) as #krate::Roles<#config, #message_type>>::ROLES_CHECKED;
     };
-    let marks_check = quote_spanned! {at_message=>
-        const _: () = <(#(#roles,)*) as #krate::Roles<#config, #message_type>>::MARKS_CHECKED;
+    let attributes_check = quote_spanned! {at_message=>
+        const _: () = <(#(#roles,)*) as #krate::Roles<#config, #message_type>>::ATTRIBUTES_CHECKED;
     };
     Ok(quote! {
         #(#attributes)*
@@ -146,7 +146,7 @@ pub(crate) fn guard_handler(
             __lez_message: #krate::Wire<#message_type>,
         ) #output {
             #root_check
-            #marks_check
+            #attributes_check
             #inner
             #krate::guard::<(#(#roles,)*), #config, #message_type>(
                 __lez_input,
@@ -192,7 +192,7 @@ mod tests {
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
-        for checked in ["ROLES_CHECKED", "MARKS_CHECKED"] {
+        for checked in ["ROLES_CHECKED", "ATTRIBUTES_CHECKED"] {
             let line = format!(
                 "const_:()=<(Admin,Freeze,)as::lez_authority::Roles<Config,Message>>::{checked};"
             );

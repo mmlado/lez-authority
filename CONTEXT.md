@@ -108,7 +108,7 @@ A program message that only the config account may send, as it does to the progr
 _Avoid_: internal message, hub message
 
 **Exempt message**:
-A program message its program marked to run where one role's consent would refuse it, as an exempt message runs through a freeze. The mark names the role and covers that message only. It still needs its holders.
+A program message its program exempted from one role's consent, so it runs where that consent would refuse it, as an exempt message runs through a freeze. The exemption names the role and covers that message only. It still needs its holders.
 _Avoid_: whitelisted message, carve-out
 
 **Hub**:

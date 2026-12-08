@@ -40,7 +40,7 @@ enum Message {
 }
 
 impl Gated for Message {
-    const MARKED: &'static [&'static str] = &[Owner::NAME];
+    const NAMED: &'static [&'static str] = &[Owner::NAME];
 
     fn needs<R: Role>(&self) -> bool {
         match self {

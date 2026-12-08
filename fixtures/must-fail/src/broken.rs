@@ -117,7 +117,7 @@ mod two_roles_that_refuse {
     }
 }
 
-mod a_marker_for_an_unlisted_role {
+mod an_attribute_for_an_unlisted_role {
     use super::*;
 
     #[derive(Default, BorshSerialize, BorshDeserialize, HasSlot)]

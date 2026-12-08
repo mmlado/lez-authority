@@ -75,7 +75,7 @@ fn derive(
         .unwrap_or_else(Error::into_compile_error)
 }
 
-/// A role named the way the program wrote it, for comparing markers.
+/// A role named the way the program wrote it, for comparing the roles that attributes name.
 fn key(role: &Path) -> String {
     quote!(#role).to_string().replace(' ', "")
 }
