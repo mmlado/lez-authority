@@ -120,7 +120,7 @@ enum ByHand {
 }
 
 impl Gated for ByHand {
-    const MARKED: &'static [&'static str] = &[First::NAME, Second::NAME];
+    const NAMED: &'static [&'static str] = &[First::NAME, Second::NAME];
     const EXEMPTED: &'static [&'static str] = &[Second::NAME];
 
     fn needs<R: Role>(&self) -> bool {
@@ -157,7 +157,7 @@ fn every_derived_message_declares_what_its_hand_written_twin_does() {
         (Message::OnlyFirstExempt(6), ByHand::OnlyFirstExempt(6)),
         (Message::MarkExempt, ByHand::MarkExempt),
     ];
-    assert_eq!(<Message as Gated>::MARKED, <ByHand as Gated>::MARKED);
+    assert_eq!(<Message as Gated>::NAMED, <ByHand as Gated>::NAMED);
     assert_eq!(<Message as Gated>::EXEMPTED, <ByHand as Gated>::EXEMPTED);
     for (derived, by_hand) in &pairs {
         assert_eq!(
@@ -173,12 +173,12 @@ fn every_derived_message_declares_what_its_hand_written_twin_does() {
 }
 
 #[test]
-fn the_derive_names_each_marked_role_once_for_the_guard_to_check() {
-    assert_eq!(<Message as Gated>::MARKED, [First::NAME, Second::NAME]);
+fn the_derive_names_each_role_once_for_the_guard_to_check() {
+    assert_eq!(<Message as Gated>::NAMED, [First::NAME, Second::NAME]);
     const {
-        assert!(<(First, Second) as Roles<Config, Message>>::MARKS_LISTED);
-        assert!(!<(First,) as Roles<Config, Message>>::MARKS_LISTED);
-        assert!(!<(First, Third) as Roles<Mixed, Message>>::MARKS_LISTED);
+        assert!(<(First, Second) as Roles<Config, Message>>::NAMED_LISTED);
+        assert!(!<(First,) as Roles<Config, Message>>::NAMED_LISTED);
+        assert!(!<(First, Third) as Roles<Mixed, Message>>::NAMED_LISTED);
     }
 }
 
@@ -190,12 +190,12 @@ enum ExemptOnly {
 }
 
 #[test]
-fn a_role_named_only_by_an_exemption_is_marked_too() {
-    assert_eq!(<ExemptOnly as Gated>::MARKED, [Second::NAME]);
+fn a_role_only_an_exemption_names_is_in_named_too() {
+    assert_eq!(<ExemptOnly as Gated>::NAMED, [Second::NAME]);
     assert_eq!(<ExemptOnly as Gated>::EXEMPTED, [Second::NAME]);
     assert_eq!(<Message as Gated>::EXEMPTED, [Second::NAME]);
     const {
-        assert!(!<(First,) as Roles<Config, ExemptOnly>>::MARKS_LISTED);
+        assert!(!<(First,) as Roles<Config, ExemptOnly>>::NAMED_LISTED);
     }
 }
 
@@ -217,9 +217,9 @@ enum ExemptFirst {
 fn an_exemption_from_a_role_that_refuses_nothing_is_caught() {
     const {
         assert!(<(First, Second) as Roles<Config, Message>>::EXEMPTIONS_REFUSE);
-        assert!(<(First, Second) as Roles<Config, ExemptFirst>>::MARKS_LISTED);
+        assert!(<(First, Second) as Roles<Config, ExemptFirst>>::NAMED_LISTED);
         assert!(!<(First, Second) as Roles<Config, ExemptFirst>>::EXEMPTIONS_REFUSE);
-        assert!(<(First, Third) as Roles<Mixed, ExemptThird>>::MARKS_LISTED);
+        assert!(<(First, Third) as Roles<Mixed, ExemptThird>>::NAMED_LISTED);
         assert!(!<(First, Third) as Roles<Mixed, ExemptThird>>::EXEMPTIONS_REFUSE);
     }
 }
@@ -317,7 +317,7 @@ fn the_derive_compiles_beside_items_named_like_its_internals() {
     assert!(message.exempt::<Second>());
     let by_role = clashing::ByRole::<Second>::Set(core::marker::PhantomData);
     assert!(by_role.needs::<Second>());
-    assert_eq!(<clashing::ByRole<Second> as Gated>::MARKED, [Second::NAME]);
+    assert_eq!(<clashing::ByRole<Second> as Gated>::NAMED, [Second::NAME]);
 }
 
 #[test]

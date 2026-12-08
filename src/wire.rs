@@ -195,20 +195,21 @@ impl<M: BorshDeserialize> BorshDeserialize for Wire<M> {
 /// that runs where that role's consent would refuse it, though a role that watches
 /// state still looks at the state around its handler. The derive compares roles by
 /// [`Role::NAME`], as the guard does, so a role crate linked twice is still one role. A
-/// hand-written impl does the same and lists its roles in [`Gated::MARKED`].
+/// hand-written impl does the same and lists its roles in [`Gated::NAMED`].
 ///
-/// A marker names a role, so a marker naming any other type does not compile.
+/// An `#[only]` or `#[exempt]` attribute names a role, so one naming any other type does not
+/// compile.
 ///
-/// The role must be one of the guard's roles, so a marker naming any other role does not
-/// compile either. The guard attribute refuses it where `cargo check` sees it, and a guard
-/// called by hand at `cargo build`.
+/// The role must be one of the guard's roles, so an `#[only]` or `#[exempt]` naming any other
+/// role does not compile either. The guard attribute refuses it where `cargo check` sees it,
+/// and a guard called by hand at `cargo build`.
 pub trait Gated {
-    /// The names of the roles this enum's markers name, which the guard compares with its own
-    /// roles at compile time. The derive fills it. A hand-written impl that leaves it empty
-    /// goes unchecked.
-    const MARKED: &'static [&'static str] = &[];
+    /// The names of the roles this enum's `#[only]` and `#[exempt]` attributes name, which the
+    /// guard compares with its own roles at compile time. The derive fills it. A hand-written impl
+    /// that leaves it empty goes unchecked.
+    const NAMED: &'static [&'static str] = &[];
 
-    /// The names of the roles this enum's `#[exempt]` markers name, each of which the guard
+    /// The names of the roles this enum's `#[exempt]` attributes name, each of which the guard
     /// checks at compile time refuses program messages. The derive fills it. A hand-written impl
     /// that leaves it empty goes unchecked. An exemption from a role that refuses nothing does
     /// not compile.
@@ -228,7 +229,7 @@ pub trait Gated {
     }
 
     /// Whether this message runs where role `R`'s consent would refuse it, as an exempt message
-    /// runs through a freeze. The mark covers this message only.
+    /// runs through a freeze. The exemption covers this message only.
     fn exempt<R: Role>(&self) -> bool {
         false
     }

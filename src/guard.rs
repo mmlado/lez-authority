@@ -113,7 +113,7 @@ where
 {
     const {
         let () = Rs::ROLES_CHECKED;
-        let () = Rs::MARKS_CHECKED;
+        let () = Rs::ATTRIBUTES_CHECKED;
     }
     let refuse = root_refusal::<Rs, C, M>;
     let program = input.receiver.program_account_id;
@@ -447,12 +447,12 @@ const fn exemptions_refuse(roles: &[RoleFacts], exempted: &[&str]) -> bool {
     true
 }
 
-/// Whether every name in `marked` is the name of one of `roles`.
-pub(crate) const fn listed(roles: &[RoleFacts], marked: &[&str]) -> bool {
+/// Whether every name in `named` is the name of one of `roles`.
+pub(crate) const fn listed(roles: &[RoleFacts], named: &[&str]) -> bool {
     let mut m = 0;
-    while m < marked.len() {
+    while m < named.len() {
         let mut r = 0;
-        while r < roles.len() && !same(roles[r].name, marked[m]) {
+        while r < roles.len() && !same(roles[r].name, named[m]) {
             r += 1;
         }
         if r == roles.len() {
@@ -551,17 +551,17 @@ pub trait Roles<C, M>: sealed::Sealed {
     /// refuses at compile time.
     #[doc(hidden)]
     const ROOT_BY_NOMINATION_ONLY: bool = Self::ROLES[0].by_nomination_only;
-    /// Whether every role the message enum's markers name is one of these, which the guard
+    /// Whether every role the message enum's attributes name is one of these, which the guard
     /// checks at compile time.
     #[doc(hidden)]
-    const MARKS_LISTED: bool;
+    const NAMED_LISTED: bool;
     /// Whether the roles have a name each, which the guard checks at compile time.
     #[doc(hidden)]
     const NAMES_DISTINCT: bool = names_distinct(Self::ROLES);
     /// Whether one role at most refuses program messages, which the guard checks at compile time.
     #[doc(hidden)]
     const AT_MOST_ONE_REFUSES: bool = at_most_one_refuses(Self::ROLES);
-    /// Whether every role an `#[exempt]` marker names refuses program messages, which the guard
+    /// Whether every role an `#[exempt]` attribute names refuses program messages, which the guard
     /// checks at compile time.
     #[doc(hidden)]
     const EXEMPTIONS_REFUSE: bool;
@@ -581,16 +581,16 @@ pub trait Roles<C, M>: sealed::Sealed {
             "one of the guard's roles at most may refuse program messages, since a request for clearance names no role"
         );
     };
-    /// The rules on the message enum's markers, which fail to compile when one is broken.
+    /// The rules on the message enum's attributes, which fail to compile when one is broken.
     #[doc(hidden)]
-    const MARKS_CHECKED: () = {
+    const ATTRIBUTES_CHECKED: () = {
         assert!(
-            Self::MARKS_LISTED,
-            "a marker on the message enum names a role that is not among the guard's roles"
+            Self::NAMED_LISTED,
+            "an attribute on the message enum names a role that is not among the guard's roles"
         );
         assert!(
             Self::EXEMPTIONS_REFUSE,
-            "an exempt marker names a role that refuses no program messages"
+            "an #[exempt] attribute names a role that refuses no program messages"
         );
     };
     /// Whether a role looks at the state around the handler.
@@ -658,7 +658,7 @@ where
     M: Gated,
 {
     const ROLES: &'static [RoleFacts] = &[facts::<A, C>()];
-    const MARKS_LISTED: bool = listed(<Self as Roles<C, M>>::ROLES, M::MARKED);
+    const NAMED_LISTED: bool = listed(<Self as Roles<C, M>>::ROLES, M::NAMED);
     const EXEMPTIONS_REFUSE: bool = exemptions_refuse(<Self as Roles<C, M>>::ROLES, M::EXEMPTED);
 
     fn run_op(
@@ -722,7 +722,7 @@ where
     M: Gated,
 {
     const ROLES: &'static [RoleFacts] = &[facts::<A, C>(), facts::<B, C>()];
-    const MARKS_LISTED: bool = listed(<Self as Roles<C, M>>::ROLES, M::MARKED);
+    const NAMED_LISTED: bool = listed(<Self as Roles<C, M>>::ROLES, M::NAMED);
     const EXEMPTIONS_REFUSE: bool = exemptions_refuse(<Self as Roles<C, M>>::ROLES, M::EXEMPTED);
 
     fn run_op(ctx: &Ctx, config: &mut C, role: usize, op: Op) -> Result<Vec<SyncMessage>, Refusal> {

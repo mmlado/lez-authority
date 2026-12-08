@@ -253,7 +253,7 @@ About 10,000 cycles is the floor of any execution of this guest, the admin check
 - **The handler cannot touch the slot.** The guard decodes what the handler wrote and refuses a changed slot (E126).
 - **A PDA admin's grant comes with the call.** The handler, and every program it calls, holds the admin PDA's authority for that call. Make the admin a PDA that holds no assets and no other role. A program that received the grant cannot act as the admin here: it reaches the admin's seat with itself as via (E120).
 - **The handler cannot forge a hop.** The config takes a forwarded message from any actor of the program, and an unmarked message runs at any actor without a signature. So wherever the handler runs, the guard refuses a response that sends the config a library message (E135).
-- **An unmarked message needs nobody.** A message without `#[only(Admin)]` runs for anyone, wherever it is sent, as in a program without the library. Forgetting the mark leaves a message open, as forgetting `onlyOwner` does.
+- **An unmarked message needs nobody.** A message without `#[only(Admin)]` runs for anyone, wherever it is sent, as in a program without the library. Forgetting `#[only(Admin)]` leaves a message open, as forgetting `onlyOwner` does.
 - **Init is gated, re-init refused.** The deployer or the genesis key, at top level, on an empty config. A second `Init` is E118, and after renounce E102.
 - **Renounce is terminal.** No recovery path, by design. An admin that loses its key leaves the program in the same state.
 - **Deploy immutable.** The header key can swap a mutable program's code, which no admin check can see.
