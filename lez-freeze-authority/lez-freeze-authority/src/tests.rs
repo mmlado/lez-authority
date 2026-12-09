@@ -1325,9 +1325,11 @@ fn every_role_operation_runs_through_a_freeze() {
         ..config(freeze)
     };
     assert_eq!(handed_over, frozen(under_successor(holder(AUTHORITY))));
-    let nominated = send(SUCCESSOR, &handed_over, nominate(STRANGER)).unwrap();
-    let replaced = send(STRANGER, &nominated, accept()).unwrap();
-    assert_eq!(replaced, frozen(under_successor(holder(STRANGER))));
+    let replaced = frozen(under_successor(holder(STRANGER)));
+    for nominator in [SUCCESSOR, AUTHORITY] {
+        let nominated = send(nominator, &handed_over, nominate(STRANGER)).unwrap();
+        assert_eq!(send(STRANGER, &nominated, accept()), Ok(replaced.clone()));
+    }
     assert_eq!(
         send(STRANGER, &replaced, release()),
         Ok(under_successor(holder(STRANGER)))

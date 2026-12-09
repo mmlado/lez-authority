@@ -251,6 +251,7 @@ The guard's own refusals name the root role, the admin, as in `lez-authority/adm
 
 ## Documentation
 
+- [`docs/requirement-test-matrix.md`](docs/requirement-test-matrix.md): each requirement of RFP-002 and the tests and live steps that meet it.
 - [`sample/RUN.md`](sample/RUN.md): the token sample on a local dev sequencer.
 - [`CONTEXT.md`](CONTEXT.md): the freeze's language, on top of [lez-authority's](../CONTEXT.md) and [lez-admin-authority's](../lez-admin-authority/CONTEXT.md).
 - [`docs/adr/`](docs/adr/): the freeze's decisions.
