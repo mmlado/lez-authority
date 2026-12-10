@@ -103,4 +103,6 @@ Numbers up to 116 follow the v0.2 table where a refusal has the same meaning. Th
 
 ## Not there yet
 
-A one-step transfer, a CLI and an IDL, the SPEL shim, and the freeze role. See the README's [Not in this release](../README.md#not-in-this-release).
+A one-step transfer, a CLI and an IDL, and the SPEL shim. See the README's [Not in this release](../README.md#not-in-this-release).
+
+The freeze role is [lez-freeze-authority](../../lez-freeze-authority/README.md), with a [migration guide](../../lez-freeze-authority/docs/migration-from-v0.2.md) of its own.
