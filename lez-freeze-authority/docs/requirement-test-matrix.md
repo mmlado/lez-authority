@@ -26,7 +26,7 @@ Every hard requirement of [RFP-002](https://github.com/logos-co/rfp/blob/main/RF
 
 | # | Requirement | Satisfied by | Kind |
 | --- | --- | --- | --- |
-| P1 | Document the transaction size the freeze check adds to a gated instruction | The README's transaction shapes name the actors each call declares. overhead `cycles_per_hop`, `bytes_of_a_private_sender_s_request`, runner `measure a transfer`, `measure it without the config actor`, `measure it without the sender's marker`. In run 18 each declared actor adds 64 wire bytes: a transfer that names the config actor and the sender's marker is 807 bytes, and 743 with either one left out | doc, measurement |
+| P1 | Document the transaction size the freeze check adds to a gated instruction | The README's transaction shapes name the actors each call declares. overhead `cycles_per_hop`, `bytes_of_a_private_sender_s_request`, runner `measure a transfer`, `measure it without the config actor`, `measure it without the sender's marker`. In run 18 each declared actor adds 64 wire bytes: a transfer that names the config actor and the sender's marker is 807 bytes, and 743 with either one left out. [`overhead.md`](overhead.md) has the cycles per hop and the bytes of a private sender's request | doc, measurement |
 
 ## Hard requirements, Supportability
 
