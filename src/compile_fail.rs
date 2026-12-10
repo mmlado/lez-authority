@@ -1,4 +1,6 @@
 //! Programs the guard refuses at compile time, kept as doctests that must fail to build.
+//!
+//! Stable rustdoc does not check the error code after `compile_fail`, so each doctest pins only the failure.
 
 /// A guard over two roles of one name.
 ///
