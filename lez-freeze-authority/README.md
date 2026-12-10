@@ -9,7 +9,7 @@
 
 Freeze authority for LEZ actor programs (LEZ 0.4). The program's admin appoints and revokes a freeze authority, which freezes the whole program or a single account and releases it again. A freeze refuses every program message wherever it runs, but for the messages the program exempts, and never stops the admin's or the freeze authority's own operations. The program stays a plain LEZ program. A pure Rust library with no SPEL dependency: the freeze is a second role of [lez-authority](../README.md), beside the admin of [lez-admin-authority](../lez-admin-authority/README.md), and a program depends on this crate alone.
 
-Status: in development, no release yet. Its first release is 0.3.0, with lez-authority and lez-admin-authority. See [Versioning and stability](#versioning-and-stability) for what a release promises. Pinned to logos-execution-zone `v0.4.0-rc3` (2026-11-11). The v0.2.4 line lives in [spel-freeze-authority](https://github.com/mmlado/spel-freeze-authority) and stays as it is.
+Status: in development, no release yet. Its first release is 0.3.0, with lez-authority and lez-admin-authority. See [Versioning and stability](#versioning-and-stability) for what a release promises. Pinned to logos-execution-zone `v0.4.0-rc3` (2026-11-11). The v0.2.4 line lives in [spel-freeze-authority](https://github.com/mmlado/spel-freeze-authority) and stays as it is. Coming from it: [docs/migration-from-v0.2.md](docs/migration-from-v0.2.md).
 
 ## What it does
 
@@ -266,6 +266,7 @@ About 70 percent of a transfer is the freeze: a request for clearance from each 
 
 - [`docs/requirement-test-matrix.md`](docs/requirement-test-matrix.md): each requirement of RFP-002 and the tests and live steps that meet it.
 - [`docs/overhead.md`](docs/overhead.md): cycle counts per hop, and the bytes a freeze adds to a transaction.
+- [`docs/migration-from-v0.2.md`](docs/migration-from-v0.2.md): from spel-freeze-authority to this.
 - [`sample/RUN.md`](sample/RUN.md): the token sample on a local dev sequencer.
 - [`CONTEXT.md`](CONTEXT.md): the freeze's language, on top of [lez-authority's](../CONTEXT.md) and [lez-admin-authority's](../lez-admin-authority/CONTEXT.md).
 - [`docs/adr/`](docs/adr/): the freeze's decisions.

@@ -69,6 +69,20 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 - The `admin` attribute finds lez-admin-authority under the rule the engine's macros use, in place of `proc-macro-crate`. The key every build links wins over a dev-dependency's, a build script looks in its build-dependencies, and a manifest without the crate is an error that names the manifest.
 - The sample's packages are `admin-sample`, `admin-sample-core`, `admin-sample-minimal`, `admin-sample-methods` and `admin-sample-runner`. The runner is a workspace of its own, with its own lock and audit policy, and the methods crate's lock is tracked, with an audit policy of its own.
 
+### lez-freeze-authority
+
+#### Added
+
+- The crate, for LEZ 0.4, in `lez-freeze-authority/` of this repository, built on lez-authority and lez-admin-authority. It carries spel-freeze-authority v0.2 over to actors and messages, see its [migration guide](lez-freeze-authority/docs/migration-from-v0.2.md).
+- `Freeze`, the freeze role. Its holder, the freeze authority, is appointed by nomination only: the admin nominates the first one, and the freeze authority or the admin a successor. Either one renounces, which leaves the slot unset.
+- `FreezeSlot`, the freeze role's slot: its holder and whether the program is frozen. It sits in the program's config beside the admin's slot, marked `#[slot(Freeze)]`, and the admin's `Init` writes it unset.
+- `FreezeOp` and `freeze_op`, the freeze authority's operations: `Freeze` and `Release` for the program, `FreezeAccount` and `ReleaseAccount` for one account. `freeze_authority_op`, the operations on the freeze slot.
+- `marker_actor` and `MARK`. An account is frozen while its marker, an actor of the program, holds the mark.
+- Every program message is refused while the program is frozen (E217), and while its caller is a frozen account (E218), at the config and at the program's other actors, but for the messages marked `#[exempt(Freeze)]`.
+- `FreezeError`, the freeze's own refusals, printed as `lez-freeze-authority/freeze E<code>`: E208, E211 to E214, E217, E218, E225, E227 and E228.
+- Re-exports of lez-admin-authority and lez-authority, so a program depends on this crate alone.
+- A minimal sample, a token sample with its guest, runner and overhead tests, the README, a requirement-test matrix for RFP-002, the overhead page, the migration guide and ADRs 0001 to 0008.
+
 ## [0.2.0] - 2026-11-11
 
 ### Changed
