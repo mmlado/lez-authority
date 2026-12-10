@@ -202,7 +202,7 @@ fn a_role_s_rules_see_who_sent_a_message_through_its_seat() {
 }
 
 #[test]
-fn a_marked_role_is_listed_only_under_its_exact_name() {
+fn a_named_role_is_listed_only_under_its_exact_name() {
     let named = |name| crate::guard::RoleFacts {
         name,
         prose: name,

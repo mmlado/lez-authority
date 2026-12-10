@@ -35,11 +35,11 @@ pub(crate) fn gated(input: &DeriveInput, krate: &TokenStream2) -> syn::Result<To
     {
         if ["only", "from_config", "exempt"]
             .iter()
-            .any(|marker| attr.path().is_ident(marker))
+            .any(|name| attr.path().is_ident(name))
         {
             return Err(Error::new(
                 attr.span(),
-                "a marker goes on a variant of the message enum",
+                "this attribute goes on a variant of the message enum",
             ));
         }
     }
@@ -48,7 +48,7 @@ pub(crate) fn gated(input: &DeriveInput, krate: &TokenStream2) -> syn::Result<To
     let mut needs = Vec::new();
     let mut from_config = Vec::new();
     let mut exempt = Vec::new();
-    let mut marked: Vec<(String, Path)> = Vec::new();
+    let mut named: Vec<(String, Path)> = Vec::new();
     let mut exempted: Vec<(String, Path)> = Vec::new();
     for variant in &data.variants {
         let ident = &variant.ident;
@@ -103,16 +103,16 @@ pub(crate) fn gated(input: &DeriveInput, krate: &TokenStream2) -> syn::Result<To
                 Self::#ident { .. } => <__LezRole as #krate::Role>::NAME == <#role as #krate::Role>::NAME,
             });
         }
-        if let Some(marker) = &exempt_from {
-            let named = key(marker);
-            if !exempted.iter().any(|(seen, _)| *seen == named) {
-                exempted.push((named, marker.clone()));
+        if let Some(path) = &exempt_from {
+            let name = key(path);
+            if !exempted.iter().any(|(seen, _)| *seen == name) {
+                exempted.push((name, path.clone()));
             }
         }
-        for marker in role.iter().chain(&exempt_from) {
-            let named = key(marker);
-            if !marked.iter().any(|(seen, _)| *seen == named) {
-                marked.push((named, marker.clone()));
+        for path in role.iter().chain(&exempt_from) {
+            let name = key(path);
+            if !named.iter().any(|(seen, _)| *seen == name) {
+                named.push((name, path.clone()));
             }
         }
     }
@@ -145,10 +145,10 @@ pub(crate) fn gated(input: &DeriveInput, krate: &TokenStream2) -> syn::Result<To
             }
         }
     });
-    let marked = (!marked.is_empty()).then(|| {
-        let roles = marked.iter().map(|(_, role)| role);
+    let named = (!named.is_empty()).then(|| {
+        let roles = named.iter().map(|(_, role)| role);
         quote! {
-            const MARKED: &'static [&'static str] = &[#(<#roles as #krate::Role>::NAME),*];
+            const NAMED: &'static [&'static str] = &[#(<#roles as #krate::Role>::NAME),*];
         }
     });
     let exempted = (!exempted.is_empty()).then(|| {
@@ -159,7 +159,7 @@ pub(crate) fn gated(input: &DeriveInput, krate: &TokenStream2) -> syn::Result<To
     });
     Ok(quote! {
         impl #impl_generics #krate::Gated for #name #type_generics #where_clause {
-            #marked
+            #named
             #exempted
             #needs
             #from_config
@@ -174,7 +174,7 @@ mod tests {
     use crate::refusal;
 
     #[test]
-    fn gated_refuses_misplaced_markers() {
+    fn gated_refuses_misplaced_attributes() {
         assert_eq!(
             refusal(gated, "struct Message;"),
             "Gated derives on the message enum"
@@ -199,7 +199,7 @@ mod tests {
         ] {
             assert_eq!(
                 refusal(gated, source),
-                "a marker goes on a variant of the message enum",
+                "this attribute goes on a variant of the message enum",
                 "{source}"
             );
         }
@@ -231,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn exempt_takes_one_role_and_sits_beside_the_other_markers() {
+    fn exempt_takes_one_role_and_sits_beside_the_other_attributes() {
         let one_role = "#[exempt] takes one role, as in #[exempt(Freeze)]";
         for source in [
             "enum Message { #[exempt(Admin, Freeze)] Set(u64) }",

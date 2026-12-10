@@ -220,7 +220,7 @@ pub struct NominationOnlyRootOfTwo;
 /// ```
 pub struct TwoRefusingRoles;
 
-/// An `#[only]` marker naming a type that is no role.
+/// An `#[only]` attribute naming a type that is no role.
 ///
 /// ```compile_fail,E0277
 /// use lez_authority::Gated;
@@ -233,7 +233,7 @@ pub struct TwoRefusingRoles;
 /// ```
 pub struct OnlyNamingNoRole;
 
-/// An `#[exempt]` marker naming a type that is no role.
+/// An `#[exempt]` attribute naming a type that is no role.
 ///
 /// ```compile_fail,E0277
 /// use lez_authority::{AuthoritySlot, Gated};
@@ -246,7 +246,7 @@ pub struct OnlyNamingNoRole;
 /// ```
 pub struct ExemptNamingNoRole;
 
-/// A marker naming a role the guard does not list, under a guard called by hand.
+/// An `#[only]` attribute naming a role the guard does not list, under a guard called by hand.
 ///
 /// ```compile_fail,E0080
 /// use borsh::{BorshDeserialize, BorshSerialize};
@@ -295,9 +295,9 @@ pub struct ExemptNamingNoRole;
 ///
 /// let _reified: fn(&ReceiveInput, Wire<Message>) -> Response = handle;
 /// ```
-pub struct MarkerNamingAnUnlistedRole;
+pub struct AttributeNamingAnUnlistedRole;
 
-/// An `#[exempt]` marker naming a role that refuses no program messages.
+/// An `#[exempt]` attribute naming a role that refuses no program messages.
 ///
 /// ```compile_fail,E0080
 /// use borsh::{BorshDeserialize, BorshSerialize};

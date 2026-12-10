@@ -55,7 +55,7 @@ Every hard requirement of [RFP-001](https://github.com/logos-co/rfp/blob/main/RF
 
 ## The 0.4 routing surface
 
-Behaviour with no v0.2 counterpart, because LEZ 0.4 routes messages between actors.
+Behaviour beyond RFP-001's requirements, most of it because LEZ 0.4 routes messages between actors.
 
 | Behaviour | Satisfied by |
 | --- | --- |
@@ -80,4 +80,4 @@ The runner's fourteen steps on a local dev sequencer, LEZ `v0.4.0-rc3`, `RISC0_D
 
 Not yet run live: a PDA admin, which needs a second program. Covered by the engine's and the admin's host tests.
 
-Every row above names at least one passing test. No known gaps.
+Every Functionality, Reliability, scenario and routing row names at least one passing test, and so does U2. The other requirement rows are met by design, documentation, the samples, a measurement or CI, as their Kind column says. No known gaps.

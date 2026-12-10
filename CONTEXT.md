@@ -33,7 +33,7 @@ The sender of a message as the guard saw it: in a hop, the seat's account and it
 _Avoid_: signer, origin
 
 **Slot**:
-One role's place in the config: its holder, and whatever else the role keeps there, such as the accounts a freeze authority froze. Unset until a holder is installed or a nominee accepts, then held, or renounced for good.
+One role's place in the config: its holder, and whatever else the role keeps there, such as whether a freeze authority froze the program. Unset until a holder is installed or a nominee accepts, then held, or renounced for good.
 _Avoid_: authority config, admin config, role state
 
 **Role**:
@@ -72,7 +72,7 @@ A role's message from the config to one of the role's own actors, which that act
 _Avoid_: callback, role call
 
 **Own actor**:
-An actor of the program that only one role writes, through its own messages: the PDA of the program for a key the role chooses, with a seed that binds the role and the config. A freeze authority's marker for an account is one.
+An actor of the program that takes one role's own messages: the PDA of the program for a key the role chooses, with a seed that binds the role and the config. A program message runs the handler there as at any other actor, so the role keeps the program off its state there with its looks at the state before and after the plain handler. A freeze authority's marker for an account is one.
 _Avoid_: role account, role PDA
 
 **Management operation**:
@@ -108,7 +108,7 @@ A program message that only the config account may send, as it does to the progr
 _Avoid_: internal message, hub message
 
 **Exempt message**:
-A program message its program marked to run where one role's consent would refuse it, as an exempt message runs through a freeze. The mark names the role and covers that message only. It still needs its holders.
+A program message its program exempted from one role's consent, so it runs where that consent would refuse it, as an exempt message runs through a freeze. The exemption names the role and covers that message only. It still needs its holders.
 _Avoid_: whitelisted message, carve-out
 
 **Hub**:
