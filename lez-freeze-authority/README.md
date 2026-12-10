@@ -99,7 +99,7 @@ The caller is the account whose seat sent the message, or the account at whose a
 | [`lez-freeze-authority`](lez-freeze-authority/) | The library: the `Freeze` role and its rules, `FreezeSlot`, `FreezeOp`, `freeze_op` and `freeze_authority_op` for clients, `marker_actor`, and the admin and lez-authority re-exported, the guard attribute and the derives among them. |
 | [`sample`](sample/) | The token sample: the admin mints to an owner's own actor, an owner transfers from its actor to another's, and the admin posts a notice that runs through a freeze. |
 | [`sample/core`](sample/core/) | The sample's types without guest code, so the runner and the tests share them. |
-| [`sample/methods`](sample/methods/) | Builds the sample into the program binary the loader deploys, and measures its overhead in [`tests/overhead.rs`](sample/methods/tests/overhead.rs). A standalone workspace, needs the risc0 toolchain. |
+| [`sample/methods`](sample/methods/) | Builds the sample into the program binary the loader deploys, and measures its [overhead](docs/overhead.md). A standalone workspace, needs the risc0 toolchain. |
 | [`sample/runner`](sample/runner/) | Drives the sample on a local dev sequencer through the LEZ wallet library: the reference client, with its wallet calls in [`sample-runner-kit`](../sample-runner-kit/). A standalone workspace with its own lock, since it links the LEZ wallet stack. |
 | [`sample-minimal`](sample-minimal/) | The program above: one file, one account. |
 
@@ -227,6 +227,19 @@ The engine's refusals of the freeze role print as `lez-authority/freeze E<code>`
 
 The guard's own refusals name the root role, the admin, as in `lez-authority/admin E101: the config account is not initialized`, and the admin's are in [lez-admin-authority](../lez-admin-authority/README.md#errors). The full table, with each refusal's trigger, is in [lez-authority](../README.md#refusals).
 
+## Overhead
+
+Measured on 2026-12-10 from the token sample's guest under the risc0 executor, per guest execution, with nothing frozen. [`docs/overhead.md`](docs/overhead.md) has the harness, every hop and the transaction sizes.
+
+| Operation | Executions | Cycles |
+| --- | ---: | ---: |
+| mint | 5 | 79,157 |
+| transfer | 5 | 76,689 |
+| freeze one account | 3 | 50,964 |
+| release one account | 3 | 51,346 |
+
+About 70 percent of a transfer is the freeze: a request for clearance from each of the two hops, answered at the config, and the check at the sender's marker, each one more execution. No list of frozen accounts exists, so no count grows with how many accounts are frozen. In transaction size, a transaction that runs a freezable message names the config actor and the marker of each caller the config checks, 64 bytes each. The wallet declares the cycles it measured plus 25 percent: on the live run of 2026-12-04 a transfer declared 96,238 of the wallet's default budget of 2,000,000. A call that reverts pays for all the gas it declared: the wallet's default 2,000,000 when its own simulation already reverted.
+
 ## Security notes
 
 - **A freeze holds at every actor.** The config refuses at its own actor before the handler, and at any other actor through the request for clearance, in the same transaction. A transaction that leaves out the config or the caller's marker reverts.
@@ -252,6 +265,7 @@ The guard's own refusals name the root role, the admin, as in `lez-authority/adm
 ## Documentation
 
 - [`docs/requirement-test-matrix.md`](docs/requirement-test-matrix.md): each requirement of RFP-002 and the tests and live steps that meet it.
+- [`docs/overhead.md`](docs/overhead.md): cycle counts per hop, and the bytes a freeze adds to a transaction.
 - [`sample/RUN.md`](sample/RUN.md): the token sample on a local dev sequencer.
 - [`CONTEXT.md`](CONTEXT.md): the freeze's language, on top of [lez-authority's](../CONTEXT.md) and [lez-admin-authority's](../lez-admin-authority/CONTEXT.md).
 - [`docs/adr/`](docs/adr/): the freeze's decisions.
