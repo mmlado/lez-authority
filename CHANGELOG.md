@@ -60,14 +60,27 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 
 #### Added
 
-- `Hooks`, re-exported beside `Policy`. `Admin` implements it empty.
+- `Hooks` and `Slot`, re-exported beside `Policy`. `Admin` implements `Hooks` empty, and its slot type is `AuthoritySlot`.
+- E140 in the refusal table, from lez-authority: a handler must not send a role's own message to an actor of its program.
 
 #### Changed
 
 - The crate lives in `lez-admin-authority/` of this repository, and a program depends on it through this repository's URL and tag.
-- lez-authority comes in by path, at the same version, in place of its `v0.2.0` tag.
+- lez-authority comes in by path, at the same version, in place of its `v0.2.0` tag. The items re-exported from it carry the engine's changes above, among them the new variants of `AuthorityError` and `AuthoritySlot` and the field `prose` of `Refusal`.
+- `AdminOp`, which is lez-authority's `Op`, gains `Own` and is no longer `Copy`. The admin defines no operations of its own, so the guard refuses an `AdminOp::Own` for the admin with E108.
+- Under the `admin` attribute, an `#[only]` naming a role other than the admin no longer compiles. In 0.2.0 such a message compiled and ran for anyone.
+- E131 reads `there is no admin`, in place of `no admin is installed`.
 - The `admin` attribute finds lez-admin-authority under the rule the engine's macros use, in place of `proc-macro-crate`. The key every build links wins over a dev-dependency's, a build script looks in its build-dependencies, and a manifest without the crate is an error that names the manifest.
 - The sample's packages are `admin-sample`, `admin-sample-core`, `admin-sample-minimal`, `admin-sample-methods` and `admin-sample-runner`. The runner is a workspace of its own, with its own lock and audit policy, and the methods crate's lock is tracked, with an audit policy of its own.
+- The runner takes its deploy, send, refusal check and state read from `sample-runner-kit`, which the freeze's runner shares. A refused step reads the state of every actor its transaction names before and after the call and fails on a difference.
+- `sample/RUN.md` says that a block records which of its calls reverted but not the code, which shows in the wallet's simulation and in the sequencer's log, that the guest's panic prints twice for a refused step, once for each simulation, and that the payer's id goes without the wallet's `Public/` prefix.
+- The overhead numbers in `docs/overhead.md` and the README are measured again on 2026-12-04, after the engine's split into layers: a hop costs between 229 cycles fewer and 388 more than at 0.2.0. The gas figures come from a live run the same day.
+- `docs/overhead.md` and the README say that a call that reverts pays for all the gas it declared, in place of the whole budget. The gas it declared is the wallet's default 2,000,000 only when the wallet's own simulation already reverted.
+- `docs/migration-from-v0.2.md` points to lez-freeze-authority and its own migration guide, in place of listing the freeze role as missing.
+- `docs/requirement-test-matrix.md` says which of its rows name a test, in place of saying every row does, and that its routing rows go beyond RFP-001's requirements, in place of having no v0.2 counterpart.
+- url 2.5.9 in the runner's lock, for RUSTSEC-2026-0592.
+- The runner's audit policy ignores RUSTSEC-2026-0504, 0505, 0511, 0512, 0514, 0530, 0531, 0532, 0534, 0549, 0550 and 0551, hickory-proto, hickory-resolver and libp2p-gossipsub advisories that come through the LEZ wallet stack and are fixed only under libp2p 0.57, which logos-blockchain does not use yet.
+- The runner's audit policy ignores RUSTSEC-2026-0620, a curve25519-dalek advisory that comes through the LEZ wallet stack and covers a backend only a nightly compiler builds.
 
 ### lez-freeze-authority
 
