@@ -141,4 +141,4 @@ What remains is the header key itself. A program deployed mutable can have its c
 
 ## Renounce is terminal
 
-`Renounce` writes `AuthoritySlot::Renounced` and that is the end. There is no recover and no re-init. A program that needs a pause or a freeze implements that as its own state, under the admin while there is one. An admin that loses its key leaves the program in the same state, reached by accident, and there is no recovery, because any recovery path would also be an exploit path.
+`Renounce` writes `AuthoritySlot::Renounced` and that is the end. There is no recover and no re-init. A program that needs a freeze takes it from [lez-freeze-authority](../../lez-freeze-authority/README.md), a second role beside the admin. A pause of the program's own is its own state, under the admin while there is one. An admin that loses its key leaves the program in the same state, reached by accident, and there is no recovery, because any recovery path would also be an exploit path.

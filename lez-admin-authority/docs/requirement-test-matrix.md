@@ -1,6 +1,6 @@
 # Requirement-to-test matrix, RFP-001 on LEZ 0.4
 
-Every hard requirement of [RFP-001](https://github.com/logos-co/rfp/blob/main/RFP-001-admin-authority-lib.md) and every scenario of the proposal, with what satisfies it in this folder and in [lez-authority](../../README.md). Test names are exact. `sample` names a test in [`sample/src/main.rs`](../sample/src/main.rs), `minimal` one in [`sample-minimal/src/main.rs`](../sample-minimal/src/main.rs), `engine` one in lez-authority's unit tests under `src/`, the macro tests in its `tests/macros.rs`, and `runner` a step of [`sample/runner`](../sample/runner/src/main.rs) as run on a local dev sequencer at LEZ `v0.4.0-rc3` on 2026-11-11. Regenerate the coverage claim with `cargo test --workspace --locked` at the root of the repository.
+Every hard requirement of [RFP-001](https://github.com/logos-co/rfp/blob/main/RFP-001-admin-authority-lib.md) and every scenario of the proposal, with what satisfies it in this folder and in [lez-authority](../../README.md). Test names are exact. `sample` names a test in [`sample/src/main.rs`](../sample/src/main.rs), `minimal` one in [`sample-minimal/src/main.rs`](../sample-minimal/src/main.rs), `engine` one in lez-authority's unit tests under `src/`, the macro tests in its `tests/macros.rs`, and `runner` a step of [`sample/runner`](../sample/runner/src/main.rs) as run on a local dev sequencer at LEZ `v0.4.0-rc3` on 2026-12-04. Regenerate the coverage claim with `cargo test --workspace --locked` at the root of the repository.
 
 ## Hard requirements, Functionality
 
@@ -76,7 +76,7 @@ Behaviour beyond RFP-001's requirements, most of it because LEZ 0.4 routes messa
 
 ## Live runs
 
-The runner's fourteen steps on a local dev sequencer, LEZ `v0.4.0-rc3`, `RISC0_DEV_MODE=1`, last run 2026-11-11: deploy, a stranger's `Init` refused, `Init`, the open setter, the admin setter, the target setter through the config, a stranger refused, nominate, the nominee refused before accepting, accept, the new admin's setter, the old admin refused, renounce, a call after renounce refused. Every read-back matched. The runner found each refusal's code in the wallet's simulation, then sent the call anyway, and the five refusals appeared in the sequencer log with their codes at the blocks that included them: E117 once, E103 three times, E102 once.
+Run 19 on a local dev sequencer, LEZ `v0.4.0-rc3`, `RISC0_DEV_MODE=1`, on 2026-12-04, the runner's fourteen steps: deploy, a stranger's `Init` refused, `Init`, the open setter, the admin setter, the target setter through the config, a stranger refused, nominate, the nominee refused before accepting, accept, the new admin's setter, the old admin refused, renounce, a call after renounce refused. Every read-back matched. The runner found each refusal's code in the wallet's simulation, then sent the call anyway, and the five refusals appeared in the sequencer log with their codes at the blocks that included them: E117 once, E103 three times, E102 once.
 
 Not yet run live: a PDA admin, which needs a second program. Covered by the engine's and the admin's host tests.
 

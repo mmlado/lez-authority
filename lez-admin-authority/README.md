@@ -8,7 +8,7 @@
 [![Rust](https://img.shields.io/badge/rust-1.98.1-93450a?logo=rust)](../rust-toolchain.toml)
 
 
-Single-admin authority for LEZ actor programs (LEZ 0.4): one admin per program, installed by the deployer, handed over by nominate and accept, renounceable, and checked before the handler for every message marked `#[only(Admin)]`, the way `onlyOwner` marks a Solidity function. The program stays a plain LEZ program. A pure Rust library with no SPEL dependency, built on [lez-authority](../README.md), which owns the guard, the routing and the slot. The admin is one role of lez-authority's role sets, so a second role, such as a freeze authority, can join it later without changing it. A SPEL shim (level 3) is planned.
+Single-admin authority for LEZ actor programs (LEZ 0.4): one admin per program, installed by the deployer, handed over by nominate and accept, renounceable, and checked before the handler for every message marked `#[only(Admin)]`, the way `onlyOwner` marks a Solidity function. The program stays a plain LEZ program. A pure Rust library with no SPEL dependency, built on [lez-authority](../README.md), which owns the guard, the routing and the slot. The admin is one role of lez-authority's role sets, and [lez-freeze-authority](../lez-freeze-authority/README.md) adds a second, a freeze authority, without changing the admin. A SPEL shim (level 3) is planned.
 
 Status: `v0.2.0`. See [Versioning and stability](#versioning-and-stability) for what a release promises. Pinned to logos-execution-zone `v0.4.0-rc3` (2026-11-11) and lez-authority `v0.2.0`. The v0.2.4 line lives in [spel-admin-authority](https://github.com/mmlado/spel-admin-authority) and stays as it is. Coming from it: [docs/migration-from-v0.2.md](docs/migration-from-v0.2.md).
 
@@ -132,7 +132,7 @@ There is no IDL and no CLI for 0.4 yet. A client builds a transaction with the L
 
 In wallet terms a seat is `AccountIdentity::Public(account).select_program_actor_state(program)`, the config is `AccountIdentity::PublicPda { program, seed }` on the same program without authorization, and a target the wallet holds the key for is `PublicNoSign`. The wallet supplies the config account's PDA evidence from the mention. A client crate that builds these for any program is [issue #1](https://github.com/mmlado/lez-admin-authority/issues/1).
 
-The wallet runs each transaction before it sends it. A transaction the guard refuses is not sent: the wallet returns `SimulatedRevert` with the refusal text, such as `lez-authority/admin E103: the signing account is not the admin`. With `set_allow_revert(true)` the wallet sends it anyway, and it is included, reverted, and charged its whole gas limit, with the text in the sequencer log. Read the config back with `get_account_view` on the config actor and decode your `Config`. The runner checks each refused step both ways, through [`sample-runner-kit`](../sample-runner-kit/src/lib.rs), which holds the wallet calls of both samples' runners. [`sample/RUN.md`](sample/RUN.md) walks through a run on a local dev sequencer.
+The wallet runs each transaction before it sends it. A transaction the guard refuses is not sent: the wallet returns `SimulatedRevert` with the refusal text, such as `lez-authority/admin E103: the signing account is not the admin`. With `set_allow_revert(true)` the wallet sends it anyway, and it is included, reverted, and charged all the gas it declared, with the text in the sequencer log. Read the config back with `get_account_view` on the config actor and decode your `Config`. The runner checks each refused step both ways, through [`sample-runner-kit`](../sample-runner-kit/src/lib.rs), which holds the wallet calls of both samples' runners. [`sample/RUN.md`](sample/RUN.md) walks through a run on a local dev sequencer.
 
 ## Testing the reject
 
@@ -233,15 +233,15 @@ A refusal is a panic with a stable code: `lez-authority/admin E103: the signing 
 
 ## Overhead
 
-Measured on 2026-12-04, after v0.2.0, from the sample's guest under the risc0 executor, per guest execution. [`docs/overhead.md`](docs/overhead.md) has the harness and every hop.
+Measured on 2026-12-10 from the sample's guest under the risc0 executor, per guest execution. [`docs/overhead.md`](docs/overhead.md) has the harness and every hop.
 
 | Operation | Hops | Cycles |
 | --- | --- | ---: |
-| open setter | 1 | 16,555 |
-| init | 2 | 24,398 |
-| admin setter | 2 | 29,574 |
-| nominate | 2 | 26,718 |
-| target setter | 3 | 38,938 |
+| open setter | 1 | 16,520 |
+| init | 2 | 24,138 |
+| admin setter | 2 | 29,540 |
+| nominate | 2 | 26,338 |
+| target setter | 3 | 38,734 |
 
 About 10,000 cycles is the floor of any execution of this guest, the admin check costs about 2,800 over an open write, and each hop is one execution. At the config the guard decodes the config before the handler and decodes what the handler wrote after it, on top of the handler's own decode. Those reads grow with the config's size, so keep large data on other actors of the program, not in the config. The wallet runs each call before sending it and declares the cycles it measured plus 25 percent: on the live run of 2026-12-04 the admin setter declared 36,968 and the target setter 49,599, under 2.5 percent of the wallet's default budget of 2,000,000. A call that reverts pays for all the gas it declared: the wallet's default 2,000,000 when its own simulation already reverted. In transaction size, a gated message adds the sender's seat to the actor list, a pair of 32-byte ids, and the sender's signature. The program's messages keep their encoding.
 
@@ -267,7 +267,6 @@ About 10,000 cycles is the floor of any execution of this guest, the admin check
 - `Init` with the program's own settings. `Init` writes `Config::default()` with the admin installed, and the settings follow as admin-only messages.
 - A client crate or CLI: [issue #1](https://github.com/mmlado/lez-admin-authority/issues/1). The runner, with its wallet calls in [`sample-runner-kit`](../sample-runner-kit/), is the reference client.
 - The level 3 SPEL shim.
-- A freeze role. It is [lez-freeze-authority](../lez-freeze-authority/README.md), a second role of lez-authority beside the admin, composed through traits ([lez-authority ADR-0003](../docs/adr/0003-roles-compose-through-traits.md)).
 
 ## Documentation
 

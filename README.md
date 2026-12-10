@@ -197,7 +197,7 @@ There is no one-step transfer: a PDA cannot co-sign a transaction, and one shape
 
 ## Refusals
 
-A refusal is a panic, which is how a handler fails on LEZ. The text is `lez-authority/<role> E<code>: <sentence>`, with the role's name in the prefix and its prose name in the sentence, as in `lez-authority/freeze E103: the signing account is not the freeze authority`. A role crate's own refusals print with that crate's prefix, as in `lez-freeze-authority/freeze E217: the program is frozen`. The LEZ wallet runs a transaction before it sends it and, by default, does not send one that reverts: the text comes back in its `SimulatedRevert` error. A transaction sent anyway is included, reverted, and charged its whole gas limit, the text reaches the sequencer log verbatim, and the client reads the state back. Codes are append-only, a number is never reused or renumbered, and `codes_are_stable` pins the table.
+A refusal is a panic, which is how a handler fails on LEZ. The text is `lez-authority/<role> E<code>: <sentence>`, with the role's name in the prefix and its prose name in the sentence, as in `lez-authority/freeze E103: the signing account is not the freeze authority`. A role crate's own refusals print with that crate's prefix, as in `lez-freeze-authority/freeze E217: the program is frozen`. The LEZ wallet runs a transaction before it sends it and, by default, does not send one that reverts: the text comes back in its `SimulatedRevert` error. A transaction sent anyway is included, reverted, and charged all the gas it declared, the text reaches the sequencer log verbatim, and the client reads the state back. Codes are append-only, a number is never reused or renumbered, and `codes_are_stable` pins the table.
 
 | Code | Refusal | When |
 | --- | --- | --- |
@@ -265,7 +265,7 @@ A PDA holder's grant comes with the call, so the handler, and every program it c
 - A check inside a handler arm, or one that depends on the message's data. The guard checks a message by its variant and by what the roles keep in their slots, so a conditional rule splits into an open variant and an `#[only(R)]` one. A role that watches state sees only the state of the actor the handler runs at, before and after it, never the message.
 - The root role's `Init` with the program's own settings. It writes the config's `Default` with the holder installed, so make the default a safe state and set the rest with `#[only(R)]` messages.
 - Private holders and private config accounts.
-- Client code beyond `Wire::op` and `own_actor`. The admin's sample runner, [`lez-admin-authority/sample/runner`](lez-admin-authority/sample/runner/), with its wallet calls in [`sample-runner-kit`](sample-runner-kit/src/lib.rs), is the reference client.
+- Client code beyond `Wire::op` and `own_actor`. The samples' runners, [`lez-admin-authority/sample/runner`](lez-admin-authority/sample/runner/) and [`lez-freeze-authority/sample/runner`](lez-freeze-authority/sample/runner/), with their wallet calls in [`sample-runner-kit`](sample-runner-kit/src/lib.rs), are the reference clients.
 
 ## Versioning and stability
 
