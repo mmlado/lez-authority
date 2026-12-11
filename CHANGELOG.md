@@ -94,7 +94,7 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 - Every program message is refused while the program is frozen (E217), and while its caller is a frozen account (E218), at the config and at the program's other actors, but for the messages marked `#[exempt(Freeze)]`.
 - `FreezeError`, the freeze's own refusals, printed as `lez-freeze-authority/freeze E<code>`: E208, E211 to E214, E217, E218, E225, E227 and E228.
 - Re-exports of lez-admin-authority and lez-authority, so a program depends on this crate alone.
-- A minimal sample, a token sample with its guest, runner and overhead tests, the README, a requirement-test matrix for RFP-002, the overhead page, the migration guide and ADRs 0001 to 0008.
+- A minimal sample, a token sample with its guest, runner and overhead tests, a consumer fixture, the README, a requirement-test matrix for RFP-002, the overhead page, the migration guide and ADRs 0001 to 0008.
 
 ## [0.2.0] - 2026-11-11
 

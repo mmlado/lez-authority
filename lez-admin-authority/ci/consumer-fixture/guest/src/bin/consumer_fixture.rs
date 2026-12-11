@@ -71,7 +71,7 @@ mod tests {
         handle_message(&input, message).into_transition(input)
     }
 
-    /// The sender's own actor forwards, then the config handles what it forwarded.
+    /// A role operation reaches the config only through the sender's own actor.
     fn through_seat(sender: AccountId, pre: Vec<u8>, message: Wire<Message>) -> Transition {
         let hop = run(Actor::new(sender, PROGRAM), None, true, Vec::new(), message);
         let [SyncMessage { message, .. }] =

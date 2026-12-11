@@ -102,6 +102,7 @@ The caller is the account whose seat sent the message, or the account at whose a
 | [`sample/methods`](sample/methods/) | Builds the sample into the program binary the loader deploys, and measures its [overhead](docs/overhead.md). A standalone workspace, needs the risc0 toolchain. |
 | [`sample/runner`](sample/runner/) | Drives the sample on a local dev sequencer through the LEZ wallet library: the reference client, with its wallet calls in [`sample-runner-kit`](../sample-runner-kit/). A standalone workspace with its own lock, since it links the LEZ wallet stack. |
 | [`sample-minimal`](sample-minimal/) | The program above: one file, one account. |
+| [`ci/consumer-fixture`](ci/consumer-fixture/) | A downstream program on the published library, checked in CI and built as a guest weekly. |
 
 ## Adding as a dependency
 
@@ -114,7 +115,7 @@ lez-freeze-authority = { git = "https://github.com/mmlado/lez-authority", tag = 
 
 The `lee_core` source must match the one this repo pins, spelt the same way: cargo treats a tag and a rev as different sources even when they point at the same commit, and two copies of `lee_core` do not compile. lez-admin-authority and lez-authority come in transitively, and this crate re-exports what a program needs from both, so the guard attribute finds the engine through it.
 
-The guest builds with the risc0 toolchain, installed through `rzup`, at risc0 3.0.5 and Rust 1.98.1. [`sample/methods`](sample/methods/) is a complete setup: a methods crate with `risc0_build::embed_methods` around the sample's guest.
+The guest builds with the risc0 toolchain, installed through `rzup`, at risc0 3.0.5 and Rust 1.98.1. [`ci/consumer-fixture`](ci/consumer-fixture/) is the smallest complete setup: a methods crate with `risc0_build::embed_methods` and a guest crate that depends on this library.
 
 ## Integration steps
 
