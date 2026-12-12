@@ -1,6 +1,6 @@
 # Overhead
 
-Cycle counts of the sample's guest, measured 2026-12-10 with [`sample/methods/tests/overhead.rs`](../sample/methods/tests/overhead.rs): each hop's `ReceiveInput` fed to the real `admin-sample.bin` under the risc0 executor, the way the sequencer runs it. LEZ at `v0.4.0-rc3`, lez-authority at `main` `e724994`, risc0 3.0.5, program binary 385,056 bytes. The gas figures come from run 19, the live run of 2026-12-04 in [the matrix's Live runs](requirement-test-matrix.md#live-runs), on an earlier `main`.
+Cycle counts of the sample's guest, measured 2026-12-12 with [`sample/methods/tests/overhead.rs`](../sample/methods/tests/overhead.rs): each hop's `ReceiveInput` fed to the real `admin-sample.bin` under the risc0 executor, the way the sequencer runs it. LEZ at `v0.4.0-rc3`, lez-authority at `main` `563a7cd` with ark-crypto-primitives 0.5.1, risc0 3.0.5, program binary 385,120 bytes. The gas figures come from run 19, the live run of 2026-12-04 in [the matrix's Live runs](requirement-test-matrix.md#live-runs), on an earlier `main`.
 
 From the root of the repository:
 

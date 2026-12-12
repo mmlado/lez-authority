@@ -229,14 +229,14 @@ The guard's own refusals name the root role, the admin, as in `lez-authority/adm
 
 ## Overhead
 
-Measured on 2026-12-10 from the token sample's guest under the risc0 executor, per guest execution, with nothing frozen. [`docs/overhead.md`](docs/overhead.md) has the harness, every hop and the transaction sizes.
+Measured on 2026-12-12 from the token sample's guest under the risc0 executor, per guest execution, with nothing frozen. [`docs/overhead.md`](docs/overhead.md) has the harness, every hop and the transaction sizes.
 
 | Operation | Executions | Cycles |
 | --- | ---: | ---: |
-| mint | 5 | 79,157 |
-| transfer | 5 | 76,689 |
-| freeze one account | 3 | 50,964 |
-| release one account | 3 | 51,346 |
+| mint | 5 | 80,156 |
+| transfer | 5 | 77,601 |
+| freeze one account | 3 | 51,546 |
+| release one account | 3 | 51,928 |
 
 About 70 percent of a transfer is the freeze: a request for clearance from each of the two hops, answered at the config, and the check at the sender's marker, each one more execution. No list of frozen accounts exists, so no count grows with how many accounts are frozen. In transaction size, a transaction that runs a freezable message names the config actor and the marker of each caller the config checks, 64 bytes each. The wallet declares the cycles it measured plus 25 percent: on the live run of 2026-12-04 a transfer declared 96,238 of the wallet's default budget of 2,000,000. A call that reverts pays for all the gas it declared: the wallet's default 2,000,000 when its own simulation already reverted.
 

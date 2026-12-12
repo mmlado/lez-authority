@@ -233,7 +233,7 @@ A refusal is a panic with a stable code: `lez-authority/admin E103: the signing 
 
 ## Overhead
 
-Measured on 2026-12-10 from the sample's guest under the risc0 executor, per guest execution. [`docs/overhead.md`](docs/overhead.md) has the harness and every hop.
+Measured on 2026-12-12 from the sample's guest under the risc0 executor, per guest execution. [`docs/overhead.md`](docs/overhead.md) has the harness and every hop.
 
 | Operation | Hops | Cycles |
 | --- | --- | ---: |
