@@ -283,7 +283,8 @@ The workspace holds the three crates, the macros' expansion in lez-authority-mac
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked
 cargo test --workspace --locked
-cargo check --locked --manifest-path lez-admin-authority/ci/consumer-fixture/guest/Cargo.toml
+cargo test --locked --manifest-path lez-admin-authority/ci/consumer-fixture/guest/Cargo.toml
+cargo test --locked --manifest-path lez-freeze-authority/ci/consumer-fixture/guest/Cargo.toml
 ```
 
 One check must fail. `fixtures/must-fail` holds five programs that each break one of the guard's compile-time rules, behind the feature `broken`, and CI expects five errors from it:

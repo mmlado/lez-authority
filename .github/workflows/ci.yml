@@ -56,8 +56,12 @@ jobs:
           if grep -E '^lez-[a-z0-9-]+-authority' "$RUNNER_TEMP/engine-tree.txt"; then exit 1; fi
 
   consumer-check:
-    name: Consumer fixture host check, admin
+    name: Consumer fixture host check, ${{ matrix.role }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [admin, freeze]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -65,8 +69,8 @@ jobs:
           toolchain: 1.98.1
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: lez-admin-authority/ci/consumer-fixture/guest
+          workspaces: lez-${{ matrix.role }}-authority/ci/consumer-fixture/guest
       - name: Prefetch dependency sources
-        run: cargo fetch --locked --manifest-path lez-admin-authority/ci/consumer-fixture/guest/Cargo.toml
-      - name: Check the consumer fixture on the host
-        run: cargo check --locked --manifest-path lez-admin-authority/ci/consumer-fixture/guest/Cargo.toml
+        run: cargo fetch --locked --manifest-path lez-${{ matrix.role }}-authority/ci/consumer-fixture/guest/Cargo.toml
+      - name: Test the consumer fixture on the host
+        run: cargo test --locked --manifest-path lez-${{ matrix.role }}-authority/ci/consumer-fixture/guest/Cargo.toml

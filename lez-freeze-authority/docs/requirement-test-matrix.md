@@ -18,7 +18,7 @@ Every hard requirement of [RFP-002](https://github.com/logos-co/rfp/blob/main/RF
 
 | # | Requirement | Satisfied by | Kind |
 | --- | --- | --- | --- |
-| U1 | Integrated so that programs enable the freeze with minimal boilerplate | The program stays a plain LEZ program: a `FreezeSlot` field marked `#[slot(Freeze)]` beside the admin's slot, the engine's `guard` attribute naming `roles(Admin, Freeze)`, and `#[exempt(Freeze)]` on each message that runs through a freeze. Every other program message is frozen by default ([ADR-0004](adr/0004-every-program-message-is-frozen-unless-exempt.md)). `sample-minimal` is the whole integration. The RFP names SPEL: the 0.4 libraries are SPEL-independent by request, level 2 makes roles compose through traits, with derives over them, and level 3 (SPEL) is planned, not started | sample, design |
+| U1 | Integrated so that programs enable the freeze with minimal boilerplate | The program stays a plain LEZ program: a `FreezeSlot` field marked `#[slot(Freeze)]` beside the admin's slot, the engine's `guard` attribute naming `roles(Admin, Freeze)`, and `#[exempt(Freeze)]` on each message that runs through a freeze. Every other program message is frozen by default ([ADR-0004](adr/0004-every-program-message-is-frozen-unless-exempt.md)). `sample-minimal` and `ci/consumer-fixture` are the whole integration. The RFP names SPEL: the 0.4 libraries are SPEL-independent by request, level 2 makes roles compose through traits, with derives over them, and level 3 (SPEL) is planned, not started | sample, design |
 | U2 | One freeze authority at a time | `FreezeSlot` holds one `AuthoritySlot`, which carries one `Holder`. crate `the_freeze_authority_or_the_admin_names_a_successor`, sample `a_replaced_freeze_authority_cannot_release`, runner `the replaced freeze authority's nomination`, `the replaced freeze authority's release` | design, test, run |
 | U3 | Documentation includes an end-to-end usage example | README integration steps and transaction shapes, `sample-minimal`, the token `sample`, [`sample/RUN.md`](../sample/RUN.md) with the runner | doc, sample |
 
@@ -32,10 +32,10 @@ Every hard requirement of [RFP-002](https://github.com/logos-co/rfp/blob/main/RF
 
 | # | Requirement | Satisfied by | Kind |
 | --- | --- | --- | --- |
-| S1 | CI green on the default branch | `.github/workflows/ci.yml` (fmt, clippy, tests), `audit.yml` and `consumer-build.yml` (the guests and the runners), each run for the admin and the freeze, at the root of the repository | ci |
+| S1 | CI green on the default branch | `.github/workflows/ci.yml` (fmt, clippy, tests, consumer check), `audit.yml` and `consumer-build.yml` (the guests and the runners), each run for the admin and the freeze, at the root of the repository | ci |
 | S2 | Every hard requirement in Functionality, Usability and Reliability has a test | this matrix | doc |
 | S3 | A README with dependency and integration steps | README, Adding as a dependency and Integration steps | doc |
-| S4 | A sample program that imports the library | `sample`, `sample-minimal` | sample |
+| S4 | A sample program that imports the library | `sample`, `sample-minimal`, `ci/consumer-fixture` | sample |
 
 ## Soft requirement, Reliability
 
