@@ -1,6 +1,6 @@
 # Overhead
 
-Cycle counts of the token sample's guest, measured 2026-12-10 with [`sample/methods/tests/overhead.rs`](../sample/methods/tests/overhead.rs): each hop's `ReceiveInput` fed to the real `freeze-sample.bin` under the risc0 executor, the way the sequencer runs it, with the freeze authority appointed and nothing frozen. LEZ at `v0.4.0-rc3`, lez-authority at `main` `71752ef`, risc0 3.0.5, program binary 421,968 bytes. The wire bytes and the gas come from the live run of 2026-12-04 described in [`sample/RUN.md`](../sample/RUN.md), on an earlier `main`.
+Cycle counts of the token sample's guest, measured 2026-12-12 with [`sample/methods/tests/overhead.rs`](../sample/methods/tests/overhead.rs): each hop's `ReceiveInput` fed to the real `freeze-sample.bin` under the risc0 executor, the way the sequencer runs it, with the freeze authority appointed and nothing frozen. LEZ at `v0.4.0-rc3`, lez-authority at `main` `563a7cd` with ark-crypto-primitives 0.5.1, risc0 3.0.5, program binary 421,788 bytes. The wire bytes and the gas come from the live run of 2026-12-04 described in [`sample/RUN.md`](../sample/RUN.md), on an earlier `main`.
 
 From the root of the repository:
 
@@ -12,30 +12,30 @@ RISC0_DEV_MODE=1 cargo test --locked --manifest-path lez-freeze-authority/sample
 
 | Hop | Cycles |
 | --- | ---: |
-| seat hop, `Mint` | 10,889 |
-| config hop, `Mint`, asks the admin's marker, sends the credit | 25,593 |
-| owner hop, `Credit` from the config, asks for clearance | 12,983 |
-| sender hop, `Transfer`, sends the credit, asks for clearance | 13,171 |
-| recipient hop, `Credit` from the sender, asks for clearance | 12,530 |
-| config, clearance for an account that did not sign | 15,073 |
-| config, clearance for an account that signed, asks the marker | 21,296 |
-| the same with the longest notice, 64 bytes, posted | 21,901 |
-| a caller's marker, `Check`, not frozen | 14,619 |
-| seat hop, `FreezeAccount` | 11,121 |
-| config hop, `FreezeAccount`, sends `Mark` to the marker | 25,039 |
-| marker, `Mark` | 14,804 |
-| seat hop, `ReleaseAccount` | 11,121 |
-| config hop, `ReleaseAccount`, sends `Unmark` to the marker | 25,020 |
-| marker, `Unmark` | 15,205 |
+| seat hop, `Mint` | 10,977 |
+| config hop, `Mint`, asks the admin's marker, sends the credit | 26,004 |
+| owner hop, `Credit` from the config, asks for clearance | 13,071 |
+| sender hop, `Transfer`, sends the credit, asks for clearance | 13,259 |
+| recipient hop, `Credit` from the sender, asks for clearance | 12,618 |
+| config, clearance for an account that did not sign | 15,397 |
+| config, clearance for an account that signed, asks the marker | 21,620 |
+| the same with the longest notice, 64 bytes, posted | 22,224 |
+| a caller's marker, `Check`, not frozen | 14,707 |
+| seat hop, `FreezeAccount` | 11,209 |
+| config hop, `FreezeAccount`, sends `Mark` to the marker | 25,445 |
+| marker, `Mark` | 14,892 |
+| seat hop, `ReleaseAccount` | 11,209 |
+| config hop, `ReleaseAccount`, sends `Unmark` to the marker | 25,426 |
+| marker, `Unmark` | 15,293 |
 
 ## Per operation
 
 | Operation | Executions | Of them clearances | Of them at a marker | Cycles | Of them clearances | Of them at a marker |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| mint | 5 | 1 | 1 | 79,157 | 15,073 | 14,619 |
-| transfer | 5 | 2 | 1 | 76,689 | 36,369 | 14,619 |
-| freeze one account | 3 | 0 | 1 | 50,964 | 0 | 14,804 |
-| release one account | 3 | 0 | 1 | 51,346 | 0 | 15,205 |
+| mint | 5 | 1 | 1 | 80,156 | 15,397 | 14,707 |
+| transfer | 5 | 2 | 1 | 77,601 | 37,017 | 14,707 |
+| freeze one account | 3 | 0 | 1 | 51,546 | 0 | 14,892 |
+| release one account | 3 | 0 | 1 | 51,928 | 0 | 15,293 |
 
 A mint is the seat hop, the config hop, the owner's hop, the clearance for the owner's credit and the check at the admin's marker. A transfer is the sender's hop, the recipient's hop, a clearance for each and the check at the sender's marker.
 
@@ -55,11 +55,11 @@ A private sender's request for clearance crosses into a public segment at the co
 
 ## Reading the numbers
 
-- The seat hops, 10,889 to 11,121 cycles, are about the floor of any execution of this guest: decoding the input frame, the Borsh message, encoding the response.
-- The freeze's share of a transfer is about 53,700 of its 76,689 cycles: 36,369 for the two clearances, 14,619 for the check at the sender's marker, and 1,239 and 1,455 for the requests in the sender's and the recipient's hops. Those last two come from the same test against a copy of the guard that sends no request. The other hops moved by at most 191 cycles in that copy, from the changed binary. Without the freeze a transfer would be two executions, about 23,000 cycles in all.
-- The freeze's share of a mint is about 37,400 of its 79,157: 15,073 for its clearance, 14,619 for the check at the admin's marker, 1,455 for the owner's request, and about 6,200 for asking the marker in the config hop, which is what a signed clearance costs over an unsigned one.
-- No list of frozen accounts exists. Each account's mark sits at its own marker, so no count here grows with how many accounts are frozen. The price is fixed instead: for every caller the config checks, frozen or not, one more execution at the marker, about 14,600 cycles, and about 6,200 at the config to ask it.
-- Every read of the config grows with its size. The longest notice, 64 bytes, adds 605 cycles to a signed clearance. Every clearance reads the config, so a program keeps large data on its other actors, not in the config.
+- The seat hops, 10,977 to 11,209 cycles, are about the floor of any execution of this guest: decoding the input frame, the Borsh message, encoding the response.
+- The freeze's share of a transfer is about 54,800 of its 77,601 cycles: 37,017 for the two clearances, 14,707 for the check at the sender's marker, and 1,477 and 1,568 for the requests in the sender's and the recipient's hops. Those last two come from the same test against a copy of the guard that sends no request. The other hops moved by at most 232 cycles in that copy, from the changed binary. Without the freeze a transfer would be two executions, about 22,800 cycles in all.
+- The freeze's share of a mint is about 37,900 of its 80,156: 15,397 for its clearance, 14,707 for the check at the admin's marker, 1,568 for the owner's request, and about 6,200 for asking the marker in the config hop, which is what a signed clearance costs over an unsigned one.
+- No list of frozen accounts exists. Each account's mark sits at its own marker, so no count here grows with how many accounts are frozen. The price is fixed instead: for every caller the config checks, frozen or not, one more execution at the marker, about 14,700 cycles, and about 6,200 at the config to ask it.
+- Every read of the config grows with its size. The longest notice, 64 bytes, adds 604 cycles to a signed clearance. Every clearance reads the config, so a program keeps large data on its other actors, not in the config.
 - Each message an actor receives is one execution, so a transfer is five: the sender's hop, the recipient's hop, two clearances and the check at the sender's marker. The transaction is still one, atomic, and these counts do not include the fee program's own executions around it, which the sequencer runs for every charged transaction.
 - Against the budgets: the wallet runs each call before sending it and declares the cycles it measured plus 25 percent. On the live run of 2026-12-04, where that day's overhead test measured a transfer at 76,990 cycles, a transfer declared 96,238. A mint declared 97,568, the admin's mint to itself 125,308, a freeze of one account 64,014 and its release 64,484, a freeze of the program 37,099 and its release 37,443. The largest is under 6.3 percent of the wallet's default budget of 2,000,000. The admin's mint to itself declares more because the credit at the admin's own actor has a caller too, so the config asks the admin's marker a second time.
 - A call that reverts pays for all the gas it declared: the wallet's default 2,000,000 when its own simulation already reverted. At the head, the wallet's dry run of a transfer without the config actor, never sent, prices it at 16,005,944, its whole budget, against 623,000 for the transfer that names it. A public transaction pays its executed cycles times the execution base fee and its bytes times the storage base fee.

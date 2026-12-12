@@ -51,6 +51,7 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 - The macros look for an inherited dependency in the workspace root a manifest names in `package.workspace`, before the manifest's ancestors.
 - lez-authority depends on `risc0-zkvm`, at the version `lee_core` uses, for the sha256 the own actor's seed is hashed with.
 - Items hidden from the docs are outside the versioning promise, since they serve the guard and its macros and change with them.
+- serde_json 1.0.157 and ark-crypto-primitives 0.5.1 in the workspace's lock, for RUSTSEC-2026-0649, 0650, 0659 and 0664.
 
 #### Fixed
 
@@ -74,11 +75,12 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 - The sample's packages are `admin-sample`, `admin-sample-core`, `admin-sample-minimal`, `admin-sample-methods` and `admin-sample-runner`. The runner is a workspace of its own, with its own lock and audit policy, and the methods crate's lock is tracked, with an audit policy of its own.
 - The runner takes its deploy, send, refusal check and state read from `sample-runner-kit`, which the freeze's runner shares. A refused step reads the state of every actor its transaction names before and after the call and fails on a difference.
 - `sample/RUN.md` says that a block records which of its calls reverted but not the code, which shows in the wallet's simulation and in the sequencer's log, that the guest's panic prints twice for a refused step, once for each simulation, and that the payer's id goes without the wallet's `Public/` prefix.
-- The overhead numbers in `docs/overhead.md` and the README are measured again on 2026-12-10: a hop costs between 264 cycles fewer and 332 more than at 0.2.0. The gas figures come from a live run on 2026-12-04.
+- The overhead numbers in `docs/overhead.md` and the README are measured again on 2026-12-12: a hop costs between 264 cycles fewer and 332 more than at 0.2.0. The gas figures come from a live run on 2026-12-04.
 - `docs/overhead.md` and the README say that a call that reverts pays for all the gas it declared, in place of the whole budget. The gas it declared is the wallet's default 2,000,000 only when the wallet's own simulation already reverted.
 - The README, `docs/authority-lifecycle.md` and `docs/migration-from-v0.2.md` point to lez-freeze-authority, and the guide to the freeze's own migration guide, in place of listing the freeze role as missing, as one that can join later or as the program's own state.
 - `docs/requirement-test-matrix.md` says which of its rows name a test, in place of saying every row does, and that its routing rows go beyond RFP-001's requirements, in place of having no v0.2 counterpart. Its live run is run 19 of 2026-12-04, in place of a run of 2026-11-11.
 - url 2.5.9 in the runner's lock, for RUSTSEC-2026-0592.
+- serde_json 1.0.157 and ark-crypto-primitives 0.5.1 in the sample's locks, for RUSTSEC-2026-0649, 0650, 0659 and 0664.
 - The runner's audit policy ignores RUSTSEC-2026-0504, 0505, 0511, 0512, 0514, 0530, 0531, 0532, 0534, 0549, 0550 and 0551, hickory-proto, hickory-resolver and libp2p-gossipsub advisories that come through the LEZ wallet stack and are fixed only under libp2p 0.57, which logos-blockchain does not use yet.
 - The runner's audit policy ignores RUSTSEC-2026-0620, a curve25519-dalek advisory that comes through the LEZ wallet stack and covers a backend only a nightly compiler builds.
 
