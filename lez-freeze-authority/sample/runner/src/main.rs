@@ -9,8 +9,8 @@
 //! transfer are refused, the admin's notice runs through the freeze, the admin replaces the
 //! freeze authority while frozen, the successor releases, the admin clears the notice and mints
 //! again, and a transfer lands. Then one account frozen: the freeze authority freezes an owner,
-//! a second freeze of it is refused, its transfer is refused, a transfer to it lands, and after
-//! its release its transfer lands again.
+//! a second freeze of it is refused, its transfer is refused, a transfer to it lands, also one it
+//! co-signs, and after its release its transfer lands again.
 //!
 //! Usage: freeze-sample-runner <freeze-sample.bin> <payer account id>
 
@@ -60,8 +60,7 @@ async fn main() -> Result<()> {
         |to: AccountId, amount: u64| -> Wire<Message> { Message::Transfer { to, amount }.into() };
     let freeze_account = |account| freeze_op(FreezeOp::FreezeAccount { account });
     let release_account = |account| freeze_op(FreezeOp::ReleaseAccount { account });
-    // rc3 runs only declared actors: both actors of a transfer ask the config, which asks the
-    // sender's marker.
+    // Both actors ask the config, which asks the sender's marker, so all four are named.
     let between =
         |from: AccountId, to: AccountId| vec![seat(from), config(), owner(to), marker(from)];
     let over =
@@ -80,7 +79,6 @@ async fn main() -> Result<()> {
         )
         .await?;
 
-    // The wallet refuses one account named twice with different signing.
     let to_owner = |sender: AccountId, to: AccountId| {
         let mut accounts = vec![seat(sender), config(), marker(sender)];
         if to != sender {
@@ -387,12 +385,12 @@ async fn main() -> Result<()> {
     runner
         .call(
             between(successor, authority),
-            &transfer(authority, 2),
+            &transfer(authority, 1),
             "a transfer after the release",
         )
         .await?;
-    check_balance(&runner, successor, 1, "after it, the sender").await?;
-    check_balance(&runner, authority, 8, "after it, the recipient").await?;
+    check_balance(&runner, successor, 2, "after it, the sender").await?;
+    check_balance(&runner, authority, 7, "after it, the recipient").await?;
 
     check_marker(&runner, authority, false, "before the account's freeze").await?;
     runner
@@ -427,6 +425,21 @@ async fn main() -> Result<()> {
             between(successor, authority),
             &transfer(authority, 1),
             "a transfer to the frozen account",
+        )
+        .await?;
+    check_balance(&runner, successor, 1, "after it, the sender").await?;
+    check_balance(&runner, authority, 8, "after it, the recipient").await?;
+    // No marker for the recipient: its credit carries no grant, signed or not.
+    runner
+        .call(
+            vec![
+                seat(successor),
+                config(),
+                seat(authority),
+                marker(successor),
+            ],
+            &transfer(authority, 1),
+            "a transfer to the frozen account, which co-signs it",
         )
         .await?;
     check_balance(&runner, successor, 0, "after it, the sender").await?;
