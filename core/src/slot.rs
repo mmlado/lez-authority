@@ -7,7 +7,7 @@ use lee_core::program::PdaSeed;
 use crate::AuthorityError;
 
 /// Who holds a role, and through which program they act. `via` is `None` for a key that
-/// signs at top level, and the owning program for a PDA that is granted by it.
+/// signs at top level, and the program whose seed derives a PDA holder.
 #[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Holder {
     /// The holder's account.

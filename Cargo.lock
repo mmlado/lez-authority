@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "admin-sample"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "admin-sample-core",
  "borsh",
@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "admin-sample-core"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -23,7 +23,7 @@ dependencies = [
 
 [[package]]
 name = "admin-sample-minimal"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -856,7 +856,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "freeze-sample"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "freeze-sample-core",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "freeze-sample-core"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "freeze-sample-minimal"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "lez-admin-authority"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "lez-admin-authority-macros",
  "lez-authority",
@@ -1194,14 +1194,14 @@ dependencies = [
 
 [[package]]
 name = "lez-admin-authority-macros"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "lez-authority-macro-support",
 ]
 
 [[package]]
 name = "lez-authority"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -1215,7 +1215,7 @@ dependencies = [
 
 [[package]]
 name = "lez-authority-core"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -1223,7 +1223,7 @@ dependencies = [
 
 [[package]]
 name = "lez-authority-macro-support"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1233,14 +1233,14 @@ dependencies = [
 
 [[package]]
 name = "lez-authority-macros"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "lez-authority-macro-support",
 ]
 
 [[package]]
 name = "lez-authority-world"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -1248,7 +1248,7 @@ dependencies = [
 
 [[package]]
 name = "lez-freeze-authority"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",

@@ -124,13 +124,13 @@ pub(crate) fn sent(response: &Response) -> impl Iterator<Item = (Actor, &[u8])> 
     )
 }
 
-/// What a request for clearance says: only whether the sending actor's own account authorized
-/// the transaction. The config takes the account from the sender, since a private actor's call
-/// blinds the sender but not the body.
+/// What a request for clearance says: only whether the handler's actor held its own grant. The
+/// config takes the account from the sender, since a private actor's call blinds the sender
+/// but not the body.
 #[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Clearance {
-    /// Whether the sending actor's account authorized the transaction, as the runtime says at
-    /// that actor, whoever sent the message there.
+    /// Whether the handler's message held the sending actor's own grant, as `is_authorized()`
+    /// says at that actor.
     pub authorized: bool,
 }
 

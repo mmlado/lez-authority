@@ -4,7 +4,7 @@ What the guard does at each actor for each kind of message, with the refusal tha
 
 Every role routes the same way. Its operations travel as library messages, `Wire::op::<R>(op)`, which start with the byte 255 and name the role, and its `Policy` decides who may install, nominate and renounce. The checks below are the defaults, which a role that answers to nobody keeps, as the admin does. The program's own messages keep the program's encoding.
 
-Every client transaction names its root actor, every actor it reaches, its signers, and a fee declaration whose payer signs. All hops here are sync, so a refusal anywhere drops every effect of the transaction and still charges the fee. The runtime fills `from` and `is_authorized` at each hop, and the guard reads identity from nothing else.
+Every client transaction names its root actor, every actor it reaches, its signers, and a fee declaration whose payer signs. All hops here are sync, so a refusal anywhere drops every effect of the transaction and still charges the fee. The runtime fills `from` and the grants the delivery holds at each hop, and the guard reads identity from `from` and `is_authorized()` alone. A seat runs on its own grant: the sender's signature at the transaction's own call, a PDA sender's seed, or a grant lent to it.
 
 ## Init
 
@@ -13,7 +13,7 @@ client   root (D, P)    actors [(D, P), (C, P)]    signers {D}    message Wire::
                         D is the program's own account P, or the genesis key
 
 hop 1    (D, P) seat    an operation is forwarded, never run here
-                        is_authorized                              else E104
+                        is_authorized()                            else E104
                         forward to (C, P): Forwarded { via: None, inner: the message as it arrived }
 
 hop 2    (C, P) config  from an actor of P                         else E119
@@ -54,7 +54,7 @@ An unmarked message sent to any other actor runs there over that actor's own sta
 ```text
 client   root (A, P)    actors [(A, P), (C, P)]    signers {A}    message a variant marked #[only(R)]
 
-hop 1    (A, P) seat    is_authorized                              else E104
+hop 1    (A, P) seat    is_authorized()                            else E104
                         forward to (C, P): Forwarded { via: None, inner }
 
 hop 2    (C, P) config  from an actor of P                         else E119
@@ -108,21 +108,21 @@ hop 1    (A, P) actor   each role that watches state: may_handle(state)   else i
                         no message the handler sends is a role's own message to an actor of P   else E140
                         each role that watches state: may_write(state before, state written)   else its code
                         a role refuses program messages and the message is not exempt from it:
-                            send sync to (C, P): Clearance { authorized: is_authorized }
+                            send sync to (C, P): Clearance { authorized: is_authorized() }
 
 hop 2    (C, P) config  from an actor of P                         else E136
                         state present and decodes                  else E101 / E109
-                        caller = { A, via unknown } when A signed the transaction, else none
+                        caller = { A, via unknown } when (A, P) held its own grant, else none
                         may_run of the role that refuses messages   else its code
                         its consent sends an actor of P only its own message, never (C, P)   else E139
                         nothing written, the consent's sync messages sent
 ```
 
-The same holds at a target for a message the config sends on, `#[from_config]` or not: the target asks for clearance too, so a client lists `(C, P)` beside every target. The handler runs before the refusal, and a refusal reverts the whole transaction, its effects with it. Authorized means the actor's account signed the transaction, whoever sent the message there, so a credit at the actor of a recipient that signed carries the recipient as its caller. A role's holder check refuses at a clearance (E122), since the via is unknown there. A request for clearance sent anywhere but the config is E138, and one inside a hop does not decode (E108). With no role that refuses program messages, nothing asks.
+The same holds at a target for a message the config sends on, `#[from_config]` or not: the target asks for clearance too, so a client lists `(C, P)` beside every target. The handler runs before the refusal, and a refusal reverts the whole transaction, its effects with it. Authorized means the message held the actor's own grant: the transaction's own call to a signer's actor, a seed of the sending program that derives the actor's account, or a lend. So a credit sent to a recipient's actor without the recipient's grant has no caller, also when the recipient signed the transaction. A role's holder check refuses at a clearance (E122), since the via is unknown there. A request for clearance sent anywhere but the config is E138, and one inside a hop does not decode (E108). With no role that refuses program messages, nothing asks.
 
 ## What a role sends
 
-The consent of the role that refuses program messages, and a role's own operations, may come with sync messages, which the config sends: the consent's ahead of the handler's, or alone at a request for clearance, and an operation's with the config it writes. Each runs in the same transaction, so a refusal there reverts the whole transaction. The guard refuses a role whose messages include one to an actor of `P` (E139), but for the role's own message to an actor other than `(C, P)`. Every actor of `P` takes any other message from `(C, P)` as already gated, a `#[from_config]` message and one that needs a holder alike, and a role's rules pass no other role's gate. So a role reaches the program only through its own messages, at its own actors. Like the handler's, its messages carry the grants the config's delivery came with, and a seed it names authorizes a receiver whose account is the PDA of `P` that seed derives. Every actor reached must be in the transaction's actor list, so a client lists those too.
+The consent of the role that refuses program messages, and a role's own operations, may come with sync messages, which the config sends: the consent's ahead of the handler's, or alone at a request for clearance, and an operation's with the config it writes. Each runs in the same transaction, so a refusal there reverts the whole transaction. The guard refuses a role whose messages include one to an actor of `P` (E139), but for the role's own message to an actor other than `(C, P)`. Every actor of `P` takes any other message from `(C, P)` as already gated, a `#[from_config]` message and one that needs a holder alike, and a role's rules pass no other role's gate. So a role reaches the program only through its own messages, at its own actors. The library attaches no grant to its messages, and a seed it names authorizes a receiver whose account is the PDA of `P` that seed derives. Every actor reached must be in the transaction's actor list, so a client lists those too.
 
 ## What a role watches
 
@@ -164,7 +164,7 @@ Nothing is checked about `N`. It is a bare id, it need not sign or be present, a
 ```text
 client   root (N, P)    actors [(N, P), (C, P)]    signers {N}    message Wire::op::<R>(Op::Accept { pda_seed: None })
 
-hop 1    (N, P) seat    is_authorized                              else E104
+hop 1    (N, P) seat    is_authorized()                            else E104
 hop 2    (C, P) config  caller = { N, via: None }
                         slot Unset                                 E131
                         slot Renounced                             E102
@@ -184,7 +184,7 @@ client   root (R, G) as G requires    actors [(R, G), (N, P), (C, P)]    signers
 hop 0    (R, G)         G's own checks, then send sync to (N, P):
                         Wire::op::<R>(Op::Accept { pda_seed: Some(s) }), pda_seeds {s}
 
-hop 1    (N, P) seat    is_authorized, by the grant                else E104
+hop 1    (N, P) seat    is_authorized(), by the seed's grant       else E104
                         forward: Forwarded { via: Some(G), inner }
 
 hop 2    (C, P) config  caller = { N, via: Some(G) }
@@ -193,7 +193,7 @@ hop 2    (C, P) config  caller = { N, via: Some(G) }
                         slot = Held { holder: { N, via: Some(G) }, nominee: None }
 ```
 
-The seed proof keeps a program that merely inherited the grant from accepting on the PDA's behalf: `via` is the program that reached the seat, and the seed must derive the nominee under that program. A key nominee reached through a program has `via: Some(..)` and no seed, which is E107 too.
+The seed proof keeps a program that was lent the seat's grant from accepting on the PDA's behalf: `via` is the program that reached the seat, and the seed must derive the nominee under that program. A key nominee reached through a program has `via: Some(..)` and no seed, which is E107 too.
 
 ## Renounce
 
@@ -213,13 +213,13 @@ Afterwards every message that needs the role is E102, and so are `Accept`, `Nomi
 client   root (R, G) as G requires    actors [(R, G), (N, P), (C, P)] and any targets
 
 hop 0    (R, G)         G's own checks, then send sync to (N, P): the message, pda_seeds {s}
-hop 1    (N, P) seat    is_authorized, by the grant                else E104
+hop 1    (N, P) seat    is_authorized(), by the seed's grant       else E104
                         forward: Forwarded { via: Some(G), inner }
 hop 2    (C, P) config  the declared holder: { N, via: Some(G) }   else E103 / E120
                         the rest as for a message that needs a holder
 ```
 
-A PDA holds the role only after an accept, because `Init` installs a top-level account. The holder's `via` is fixed at accept, so `G` and only `G` can act for `N`, and `N` could not act at top level even if it had a key (E120). Grants travel on sync messages only, so `G` must send the message by a sync call, not an async one. The grant comes with the call, so the handler, and every program it calls, holds `N`'s authority for that call. A program that received the grant cannot act for `N` here: it reaches `N`'s seat with itself as via (E120). Make `N` an account that holds no assets and no other role.
+A PDA holds the role only after an accept, because `Init` installs a top-level account. The holder's `via` is fixed at accept, so `G` and only `G` can act for `N`, and `N` could not act at top level even if it had a key (E120). Grants travel on sync messages only, so `G` must send the message by a sync call, not an async one, and a seat reached as an async or mailbox root is never authorized. The seed's grant stops at the seat. The hop carries none, so neither the handler nor any program it calls holds `N`'s authority. Another program reaches `N`'s seat without its grant (E104), or with the grant lent to it and itself as via (E120).
 
 Verified by the engine's and the admin's host tests. Not yet run on a sequencer: it needs a second program to play `G`.
 

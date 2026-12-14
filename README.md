@@ -17,21 +17,21 @@ This repository holds three crates that programs depend on, released together at
 
 The engine, lez-authority on top of lez-authority-core, holds the authority primitives for LEZ actor programs (LEZ 0.4): a slot per role inside a program's config, the hop that carries a sender's authority from their own actor to the config, and the guard that runs in front of the program's own handler. No notion of admin or freeze lives here. No SPEL dependency.
 
-Status: `v0.2.0`. See [Versioning and stability](#versioning-and-stability) for what a release promises. Pinned to logos-execution-zone `v0.4.0-rc3` (2026-11-11), the actor model of PR #935. The v0.2.4 line lives in [spel-authority](https://github.com/mmlado/spel-authority) and stays as it is.
+Status: `v0.3.0-alpha.1`. See [Versioning and stability](#versioning-and-stability) for what a release promises. Pinned to logos-execution-zone `v0.4.1` (2026-11-30), the actor model of PR #935. The v0.2.4 line lives in [spel-authority](https://github.com/mmlado/spel-authority) and stays as it is.
 
 See [CONTEXT.md](CONTEXT.md) for the glossary, [CONTEXT-MAP.md](CONTEXT-MAP.md) for the admin's and the freeze's beside it, [docs/routing.md](docs/routing.md) for every hop with its checks, and [docs/adr](docs/adr) for the design decisions.
 
 ## The problem
 
-On LEZ 0.4 a program is one handler that runs at an actor, the pair of an account and the program. The runtime hands the handler the message, the actor that sent it (`from`), and one bit about the receiving account: whether it authorized the transaction (`is_authorized`). It says nothing about any other signer. So a program that keeps its state on one well-known account cannot ask, at that account, whether the admin signed. The admin's signature is visible only at the admin's own actor.
+On LEZ 0.4 a program is one handler that runs at an actor, the pair of an account and the program. The runtime hands the handler the message, the actor that sent it (`from`), and the grants its delivery holds, each the authority over one actor. `is_authorized()` asks for the receiving actor's own. A signer's grants come with the transaction's own call, a PDA's grant with a message its program seeds to the PDA's actor, and past that a grant travels only where a sender lends it. So a program that keeps its state on one well-known account cannot count on seeing a holder's authority there. It shows on every path only at the holder's own actor.
 
 ## The model
 
-A message that needs the holder of a role goes to the sender's own actor under the program first, the seat. The seat checks `is_authorized` and forwards the message to the config account, naming the program that reached the seat. The config trusts the forward because only an actor of the same program can produce one, and every actor of the program runs the same code: the guard in front of the program's handler.
+A message that needs the holder of a role goes to the sender's own actor under the program first, the seat. The seat checks `is_authorized()`, its own grant from the sender's signature, a PDA sender's seed or a lend, and forwards the message to the config account, naming the program that reached the seat. The config trusts the forward because only an actor of the same program can produce one, and every actor of the program runs the same code: the guard in front of the program's handler.
 
 ```text
                seat (sender, P)              config (C, P)                      target (T, P)
-client ──────► is_authorized?     hop       from an actor of P?       send      from == (C, P)?
+client ──────► is_authorized()?   hop       from an actor of P?       send      from == (C, P)?
                via = the program ─────────► caller = from.account ──────────► handler(input, message)
                that reached me              holder checks
                                             the refusing role's may_run
@@ -48,8 +48,8 @@ A holder is an account together with the program it acts through, its `via`: non
 ```toml
 [dependencies]
 borsh = { version = "1", features = ["derive"] }
-lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
-lez-authority = { git = "https://github.com/mmlado/lez-authority", tag = "v0.2.0" }
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1" }
+lez-authority = { git = "https://github.com/mmlado/lez-authority", tag = "v0.3.0-alpha.1" }
 ```
 
 A program that needs an admin depends on [lez-admin-authority](lez-admin-authority/README.md) instead, and one that also needs a freeze authority on [lez-freeze-authority](lez-freeze-authority/README.md). Both bring this crate in. The `lee_core` source must match the one this crate pins, see [Versioning and stability](#versioning-and-stability).
@@ -128,7 +128,7 @@ A role may define operations of its own, as a freeze authority defines a freeze.
 
 A role may also refuse program messages through its consent, as a freeze authority refuses every one while the program is frozen. It says so with `Hooks::REFUSES_MESSAGES`, and at the config the guard then asks its `Hooks::may_run` after the holders a message needs, and before the handler runs. A guard takes one such role at most, and the attribute refuses a second where `cargo check` sees it. Away from the config the guard asks the same rules through a request for clearance, so the role is enforced wherever a program message runs. A message marked `#[exempt(R)]` skips role `R`'s answer, and still needs its holders and leaves the slots alone. A role that watches state still looks at the state around its handler. A management operation never reaches `may_run`, so a role's operations always run.
 
-The consent of the role that refuses program messages may come with sync messages, which `may_run` returns. The config sends them ahead of the handler's own, or alone at a request for clearance, in the same transaction, so a refusal there refuses the message too. Like the handler's, they carry the grants the config's delivery came with. `Ctx::config` gives the config's actor, which also names the program. The guard refuses a role whose consent or operation sends any actor of the program a message (E139), but for the role's own message to an actor other than the config. Every actor of the program takes any other message from the config as already gated: a `#[from_config]` message runs, and so does one that needs a holder. A role's rules pass no other role's gate, so they reach the program only through the role's own messages, at the role's own actors.
+The consent of the role that refuses program messages may come with sync messages, which `may_run` returns. The config sends them ahead of the handler's own, or alone at a request for clearance, in the same transaction, so a refusal there refuses the message too. The library attaches no grant to them. `Ctx::config` gives the config's actor, which also names the program. The guard refuses a role whose consent or operation sends any actor of the program a message (E139), but for the role's own message to an actor other than the config. Every actor of the program takes any other message from the config as already gated: a `#[from_config]` message runs, and so does one that needs a holder. A role's rules pass no other role's gate, so they reach the program only through the role's own messages, at the role's own actors.
 
 A role's own message, built with `Ctx::own_message::<R>(key, bytes)`, carries bytes in the role's own encoding from the config to the role's own actor for a 32-byte key, as a freeze authority's check goes to the actor that marks a frozen account. That actor is a PDA of the program whose seed hashes a fixed tag, the config's account, the key and the role's name, and `own_actor::<R>(config, key)` gives it to a client. The message names the seed, so it reaches the actor before the actor holds any state. The guard there takes it only from the config, by exact actor, and never at the config (E123), and only at that actor (E141). It hands the bytes to the role's `Hooks::receive` with that actor's state, and writes back the state that returns, or keeps the state for `None`. So a role writes only its own actors, never a seat, a balance or another role's actor. The handler never sees the message. A handler that sends one to an actor of the program is refused (E140), since one sent from the config would pose as the role. A role that defines none refuses one with E108.
 
@@ -204,7 +204,7 @@ A refusal is a panic, which is how a handler fails on LEZ. The text is `lez-auth
 | 101 | `NotInitialized` | the config account holds no state and the message is not the root role's `Init` |
 | 102 | `Renounced` | the slot was renounced |
 | 103 | `NotHolder` | the caller is not the holder |
-| 104 | `MissingSignature` | the sender did not authorize the transaction at its own actor |
+| 104 | `MissingSignature` | the message at the sender's seat held no grant over the seat |
 | 107 | `SeedProofFailed` | a nominee reached through a program did not prove itself with the seed that derives it there |
 | 108 | `MessageDoesNotDecode` | a message does not decode, names a role the program does not have, or is an operation or own message its role does not define |
 | 109 | `ConfigDoesNotDecode` | the config account's bytes, or the handler's write, do not decode as the config |
@@ -237,13 +237,13 @@ Numbers up to 116 follow the v0.2 `AdminError` table where a refusal has the sam
 | Property | What it stops |
 | --- | --- |
 | Identity only from the engine's `from`, at the seat and at the config | a message naming a forged holder or program |
-| The seat needs `is_authorized`, the config needs `via == holder.via` exactly | the holder signs for program Q, and Q reaches the holder's seat (E120) |
+| The seat needs `is_authorized()`, the config needs `via == holder.via` exactly | the holder signs for program Q, and Q reaches the holder's seat (E104, or E120 when Q lends the grant) |
 | A forward is accepted only from an actor of the same program, and only at the config | a root or foreign forward (E119), a forward aimed at a seat (E121) |
-| An operation or a message that needs a holder is refused at the config unless it came through a seat | a holder check without the seat's signature check (E122) |
+| An operation or a message that needs a holder is refused at the config unless it came through a seat | a holder check without the seat's `is_authorized()` check (E122) |
 | The empty config account accepts only the root role's `Init`, under the gate | squatting the config before the deployer installs (E101, E117, E115) |
 | `Init` refuses a held or renounced slot | re-initialization (E118, E102) |
 | A `#[from_config]` message runs only when the config account itself sent it, by exact actor | another actor of the program, or a client, posing as the config (E123) |
-| Only a seat sends the config a hop, wherever the handler runs | an open message at a holder's actor, sent unsigned, whose handler passes a client's bytes on as a hop the config would take for the holder's (E135) |
+| Only a seat sends the config a hop, wherever the handler runs | an open message at a holder's actor, sent without the holder's grant, whose handler passes a client's bytes on as a hop the config would take for the holder's (E135) |
 | A program message handled away from the config asks the config for clearance when a role refuses program messages, the guard adding the request after the handler, and the config answers only the program's own actors (E136) | a freeze with a side door, a message at another actor running while the program is frozen, or a handler leaving out its own request |
 | A role's sync messages go to an actor of the program only as the role's own message, and never to the config | a role's consent or operation posing as a hop, or sending a `#[from_config]` or gated message that every actor of the program takes as already gated, such as a credit minted with no admin, or posing as another role (E139) |
 | A role's own message runs only at the role's own actor for its key, only when the config sent it, and no handler sends one in the program | a role writing a seat, a balance or another role's actor, or a client or a handler posing as the role, such as a handler at the config writing the role's state (E123, E140, E141) |
@@ -253,12 +253,12 @@ Numbers up to 116 follow the v0.2 `AdminError` table where a refusal has the sam
 | The `may_run` of the role that sets `REFUSES_MESSAGES` answers at the config for every program message not exempt from it, after the holders, and never for a management operation | a program message running through a freeze at the config, or a freeze stopping its own release |
 | Every role an `#[only]` or `#[exempt]` attribute names is one of the guard's roles, checked at compile time, and the attributes and the guard compare roles by name | an `#[only]` message whose role the guard never asks, running for anyone, such as one marked for the freeze under a guard that lists only the admin, or one marked through a second copy of a role crate |
 | A guard's roles have a name each, checked at compile time | an operation meant for one role running on another role's slot |
-| The seed proof on a PDA accept, and `via` on the holder | a program that inherited a grant accepting on a PDA's behalf (E107), or acting for it later (E120) |
+| The seed proof on a PDA accept, and `via` on the holder | a program lent a PDA's grant accepting on its behalf (E107), or acting for it later (E120) |
 | Whole-transaction revert | a program whose seeded call fails at the config also loses its own state change |
 
 Holes the library cannot close: a program deployed with a mutable header has a super-admin in the header key, so deploy immutable or keep that key under the holder's governance. A private actor may present a blinded alias as `from`, so the check fails closed and only public holders are supported.
 
-A PDA holder's grant comes with the call, so the handler, and every program it calls, holds the PDA's authority for that call. Make a PDA holder an account that holds no assets and no other role. A program that received the grant cannot act as the holder here: it reaches the holder's seat with itself as via (E120).
+A holder's grant stops at the seat. The hop carries none, so neither the handler nor any program it calls holds the holder's authority ([lez-authority ADR-0011](docs/adr/0011-authorization-follows-lez-v0-4-1-grants.md)). A program lent the grant cannot act as the holder here: it reaches the holder's seat with itself as via (E120).
 
 ## What is not here
 
@@ -273,7 +273,7 @@ The three crates share one version and one tag, so a release of one is a release
 
 Semantic versioning covers the public Rust API, the Borsh encodings of `AuthoritySlot`, `Holder`, `Op` (whose `Own` bytes carry no length and run to the end of the message), `Forwarded` and `LibraryMessage` (whose `Own` bytes also run to the end), the seed `own_actor` hashes, the byte 255 that marks a library message, the refusal codes with their meaning, and the naming rule by which the macros find this crate through a role crate. Items hidden from the docs are not covered, since they serve the guard and its macros and change with them. The slot lives inside the program's own config, and the library messages travel next to the program's. For lez-admin-authority it also covers the Borsh encoding of `AdminOp` behind the byte 255. A program's own enum's encoding is the program's. While the version is 0.x, a minor bump may change any of them, and each such change is called out in the [changelog](CHANGELOG.md).
 
-The `lee_core` dependency pins logos-execution-zone at its `v0.4.0-rc3` tag. A consumer must pin the same tag, spelt the same way: cargo treats a tag and a rev as different sources even when they point at the same commit, and two copies of `lee_core` do not compile. Every re-pin is a minor release.
+The `lee_core` dependency pins logos-execution-zone at its `v0.4.1` tag. A consumer must pin the same tag, spelt the same way: cargo treats a tag and a rev as different sources even when they point at the same commit, and two copies of `lee_core` do not compile. Every re-pin is a minor release.
 
 ## Development
 
@@ -295,14 +295,14 @@ cargo check --locked -p must-fail --features broken
 
 The engine's and the freeze's tests run programs in a world, lez-authority-world in [`world/`](world/), which hands each transaction to LEZ's own executor ([lez-authority ADR-0009](docs/adr/0009-tests-run-programs-through-lez-s-own-executor.md)). It is test support and outside the versioning promise, so the samples do not depend on it and deliver their messages themselves.
 
-Each sample's runner is a workspace of its own, since it links the LEZ wallet stack, which needs `libpcsclite-dev` and is slow. Both build on [`sample-runner-kit`](sample-runner-kit/), which deploys the program and makes the wallet calls. A runner needs `r0vm` on its `PATH` when it runs, because the wallet runs each call through it before sending:
+Each sample's runner is a workspace of its own, since it links the LEZ wallet stack, which is slow to build. Both build on [`sample-runner-kit`](sample-runner-kit/), which deploys the program and makes the wallet calls. A runner needs rzup's r0vm 3.1.0 when it runs, because the wallet runs each call through it before sending:
 
 ```bash
 cargo build --release --locked --manifest-path lez-admin-authority/sample/runner/Cargo.toml
 cargo build --release --locked --manifest-path lez-freeze-authority/sample/runner/Cargo.toml
 ```
 
-The guests and the overhead numbers need the risc0 toolchain, installed through `rzup`:
+The guests and the overhead numbers need the risc0 toolchain, installed through `rzup` at the versions each sample's `RUN.md` names:
 
 ```bash
 cargo build --release --locked --manifest-path lez-admin-authority/sample/methods/Cargo.toml
@@ -313,7 +313,7 @@ RISC0_DEV_MODE=1 cargo test --locked --manifest-path lez-freeze-authority/sample
 
 CI runs the first block on pull requests and on main, and builds the runners and the guests weekly. On pull requests it also checks that the runners' and the guests' own locks are current and hold the root lock's risc0, the version LEZ pins for the sequencer. Each sample's `sample/RUN.md` runs it on a local dev sequencer.
 
-A change to a crate's version or dependencies changes those locks too. Refresh them with `cargo fetch --manifest-path <folder>/Cargo.toml`, which keeps the versions they lock and changes only what the change needs. Do not run `cargo update` on them. LEZ pins risc0-zkos-v1compat at 2.2.2. Of the risc0-zkvm versions LEZ allows, only 3.0.5 takes it, and 3.0.5 is yanked, so a new resolve fails. When a LEZ bump moves risc0 in those locks, the root lock follows with `cargo update -p risc0-zkvm --precise <version>`, and the same for risc0-zkos-v1compat.
+A change to a crate's version or dependencies changes those locks too. Refresh them with `cargo fetch --manifest-path <folder>/Cargo.toml`, which keeps the versions they lock and changes only what the change needs. Do not run a bare `cargo update` on them: LEZ allows any risc0-zkvm from 3.1.0, and its lock holds 3.1.0, the version the sequencer runs. When a LEZ bump moves risc0, each lock follows by a targeted update, checked against LEZ's lock. The root takes `cargo update -p risc0-zkvm --precise <version>`. Each methods crate takes the same, then `cargo update -p risc0-build --precise <version>`. Each runner takes `cargo update -p risc0-zkvm -p wasm-bindgen-futures -p web-sys -p futures-timer`, the smallest set that resolves for v0.4.1. Copying LEZ's lock into a runner brings back advisories its own lock has fixed.
 
 ## License
 

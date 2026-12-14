@@ -211,9 +211,10 @@ where
 /// frozen program answers E217 first. The config asks the caller's marker, [`marker_actor`],
 /// which refuses in the same transaction while it holds the mark. At the config that comes after
 /// the handler, so a handler that fails first is refused with its own error. A message without a
-/// caller, such as one sent straight to the config or a credit at the actor of a recipient that
-/// did not sign the transaction, asks no marker. It is refused while the program is frozen
-/// (E217), and otherwise only at a marker or for a write of the mark, as below.
+/// caller, such as one sent straight to the config or a credit sent to a recipient's actor
+/// without the recipient's grant, asks no marker, also when the recipient signed the
+/// transaction. It is refused while the program is frozen (E217), and otherwise only at a
+/// marker or for a write of the mark, as below.
 ///
 /// No program message runs at a marker while it holds the mark (E227), not even an exempt one,
 /// and no handler writes a state that starts with the mark at any actor (E228). So only the

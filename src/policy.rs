@@ -126,7 +126,7 @@ pub struct Caller {
 }
 
 impl Caller {
-    /// The account that authorized the message at its own actor.
+    /// The account whose own actor held its grant for the message.
     #[must_use]
     pub fn account(&self) -> AccountId {
         self.account

@@ -263,9 +263,9 @@ fn transact_via(
             (Actor::new(via, via), Vec::new(), to_seat(Some(seed)))
         }
         (Some(via), Some((program, seed))) => {
-            let inheriting = Actor::new(sender, via);
-            reached.push(inheriting);
-            let sent = borsh::to_vec(&(inheriting, to_seat(None), Some(seed), true)).unwrap();
+            let seeded = Actor::new(sender, via);
+            reached.push(seeded);
+            let sent = borsh::to_vec(&(seeded, to_seat(None), Some(seed), true)).unwrap();
             (Actor::new(program, program), Vec::new(), sent)
         }
     };

@@ -65,15 +65,14 @@ where
     /// there refuses the message too. A message to an actor of the program among them is refused
     /// (E139), since every actor of the program takes a message from the config as already
     /// gated, but for the role's own message, [`Ctx::own_message`], to an actor other than the
-    /// config.
-    /// Like the handler's, the messages carry the grants the config's delivery came with.
+    /// config. The library attaches no grant to them.
     ///
     /// At the config, `ctx.caller()` is the sender of a message that came through its seat, and
     /// none for one sent straight to the config. At a request for clearance it is the sending
-    /// actor's account, with no `via`, when that account authorized the transaction, whoever
-    /// sent the message there, and none when it did not. So a credit at the actor of a
-    /// recipient that signed the transaction has the recipient as its caller. [`Ctx::check`]
-    /// refuses at a clearance, since the `via` is unknown there.
+    /// actor's account, with no `via`, when that actor held its own grant, and none when it did
+    /// not. So a credit sent to a recipient's actor without the recipient's grant has no
+    /// caller, also when the recipient signed the transaction. [`Ctx::check`] refuses at a
+    /// clearance, since the `via` is unknown there.
     ///
     /// # Errors
     /// The refusal that stops the message.

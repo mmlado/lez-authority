@@ -9,7 +9,7 @@
 
 Freeze authority for LEZ actor programs (LEZ 0.4). The program's admin appoints and revokes a freeze authority, which freezes the whole program or a single account and releases it again. A freeze refuses every program message wherever it runs, but for the messages the program exempts, and never stops the admin's or the freeze authority's own operations. The program stays a plain LEZ program. A pure Rust library with no SPEL dependency: the freeze is a second role of [lez-authority](../README.md), beside the admin of [lez-admin-authority](../lez-admin-authority/README.md), and a program depends on this crate alone.
 
-Status: in development, no release yet. Its first release is 0.3.0, with lez-authority and lez-admin-authority. See [Versioning and stability](#versioning-and-stability) for what a release promises. Pinned to logos-execution-zone `v0.4.0-rc3` (2026-11-11). The v0.2.4 line lives in [spel-freeze-authority](https://github.com/mmlado/spel-freeze-authority) and stays as it is. Coming from it: [docs/migration-from-v0.2.md](docs/migration-from-v0.2.md).
+Status: `v0.3.0-alpha.1`, its first release, with lez-authority and lez-admin-authority. See [Versioning and stability](#versioning-and-stability) for what a release promises. Pinned to logos-execution-zone `v0.4.1` (2026-11-30). The v0.2.4 line lives in [spel-freeze-authority](https://github.com/mmlado/spel-freeze-authority) and stays as it is. Coming from it: [docs/migration-from-v0.2.md](docs/migration-from-v0.2.md).
 
 ## What it does
 
@@ -71,7 +71,7 @@ On LEZ 0.4 a program message runs at any actor of the program, while only the co
 
 ```text
 freeze op:      client ──► (authority, P) ──forward──► (config, P)
-                           signed?                     from == freeze authority?
+                           authorized?                 from == freeze authority?
                                                        writes the freeze slot, or
                                                        ──Mark/Unmark──► (marker of A, P)
 
@@ -90,7 +90,7 @@ elsewhere:      client ──► (actor, P)
                                                      marked? E218
 ```
 
-The caller is the account whose seat sent the message, or the account at whose actor the message runs when that account signed the transaction. A message without a caller, such as an open message sent straight to the config, or a credit at the actor of a recipient that did not sign, asks no marker and gets the program-wide check alone. No program message runs at a marker while it holds the mark (E227), not even an exempt one, and no handler at any actor writes a state that starts with the mark (E228), so only the freeze authority marks an account. The hop-by-hop protocol, with every check and its code, is in [lez-authority's routing document](../docs/routing.md), and the decision in [ADR-0001](docs/adr/0001-a-freeze-reaches-every-actor.md).
+The caller is the account whose seat sent the message, or the account at whose actor the message runs when the message holds that actor's grant, as the transaction's own message to a signer's actor does. A message without a caller, such as an open message sent straight to the config, or a credit sent to a recipient's actor without the recipient's grant, asks no marker and gets the program-wide check alone, also when the recipient signed the transaction. No program message runs at a marker while it holds the mark (E227), not even an exempt one, and no handler at any actor writes a state that starts with the mark (E228), so only the freeze authority marks an account. The hop-by-hop protocol, with every check and its code, is in [lez-authority's routing document](../docs/routing.md), and the decision in [ADR-0001](docs/adr/0001-a-freeze-reaches-every-actor.md).
 
 ## Layout
 
@@ -109,13 +109,13 @@ The caller is the account whose seat sent the message, or the account at whose a
 ```toml
 [dependencies]
 borsh = { version = "1", features = ["derive"] }
-lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
-lez-freeze-authority = { git = "https://github.com/mmlado/lez-authority", tag = "v0.3.0" }
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1" }
+lez-freeze-authority = { git = "https://github.com/mmlado/lez-authority", tag = "v0.3.0-alpha.1" }
 ```
 
 The `lee_core` source must match the one this repo pins, spelt the same way: cargo treats a tag and a rev as different sources even when they point at the same commit, and two copies of `lee_core` do not compile. lez-admin-authority and lez-authority come in transitively, and this crate re-exports what a program needs from both, so the guard attribute finds the engine through it.
 
-The guest builds with the risc0 toolchain, installed through `rzup`, at risc0 3.0.5 and Rust 1.98.1. [`ci/consumer-fixture`](ci/consumer-fixture/) is the smallest complete setup: a methods crate with `risc0_build::embed_methods` and a guest crate that depends on this library.
+The guest builds with the risc0 toolchain, installed through `rzup`, at risc0 3.1.0 and Rust 1.94.1, the versions [`sample/RUN.md`](sample/RUN.md) names. [`ci/consumer-fixture`](ci/consumer-fixture/) is the smallest complete setup: a methods crate with `risc0_build::embed_methods` and a guest crate that depends on this library.
 
 ## Integration steps
 
@@ -145,7 +145,7 @@ There is no IDL and no CLI for 0.4 yet. A client builds a transaction with the L
 | transfer | the sender's actor | the sender's actor, config, the recipient's actor, the sender's marker | the sender | `Transfer { to, amount }` |
 | notice | the admin's seat | seat, config | the admin | `SetNotice(text)`, exempt, so no marker |
 
-The sample's `Transfer` must be signed by the sender and sent by the transaction straight to the sender's actor. A relayed one is refused, since a signature counts for the whole transaction and a relaying program could act on it. So a balance credited to an account that cannot sign, such as a PDA, never moves.
+The sample's `Transfer` must be signed by the sender and sent by the transaction straight to the sender's actor. A relayed one is refused, since the transaction's own call holds the grant of every actor the transaction marks as a signer's, and a program it reaches could lend the sender's on. So a balance credited to an account that cannot sign, such as a PDA, never moves.
 
 In wallet terms a seat is `AccountIdentity::Public(account).select_program_actor_state(program)`, the config is `AccountIdentity::PublicPda { program, seed }` on the same program without authorization, and a recipient's actor or a marker is `PublicNoSign` with the program's actor state, the marker at `marker_actor(config, account).account_id`. The runtime runs only the actors a transaction declares, so a transaction that leaves out the config actor or the caller's marker reverts with the runtime's `UndeclaredActor` when the request for clearance or the marker's check reaches it, undoing everything before it, and leaving one out skips no check. The first check of a caller also registers its marker as an empty account.
 
@@ -172,7 +172,7 @@ fn a_freeze_refuses_the_open_message() {
 }
 ```
 
-[The token sample's tests](sample/src/main.rs) follow a request for clearance and a marker's check through each hop, for a transfer, a credit at a frozen account that did not sign, and a credit sent to a marker.
+[The token sample's tests](sample/src/main.rs) follow a request for clearance and a marker's check through each hop, for a transfer, a credit at a frozen account, signed by it or not, and a credit sent to a marker.
 
 ## Appointing the freeze authority
 
@@ -189,7 +189,7 @@ A renounce changes only who holds the role. A standing freeze and every frozen a
 Only the freeze authority freezes and releases, signing at its own seat. The admin's freeze is refused with E103. A freeze operation that would change nothing is refused: a freeze of a frozen program (E211), a release of one that is not frozen (E212), a freeze of a frozen account (E213) and a release of one that is not frozen (E214).
 
 - **The program.** `FreezeOp::Freeze` sets the freeze slot's flag, and from then on every program message is refused (E217), open or gated, at the config and at every other actor of the program, but for the exempt ones. `FreezeOp::Release` clears it.
-- **One account.** `FreezeOp::FreezeAccount { account }` writes the mark at the account's marker, whether the program is frozen or not. Every program message with that account as its caller is then refused (E218), but for the exempt ones. While the program is also frozen, it is refused with E217 first. The account still receives: a credit at its actor in a transaction it did not sign lands. `FreezeOp::ReleaseAccount { account }` leaves the marker empty. The all-zero id names no account (E225).
+- **One account.** `FreezeOp::FreezeAccount { account }` writes the mark at the account's marker, whether the program is frozen or not. Every program message with that account as its caller is then refused (E218), but for the exempt ones. While the program is also frozen, it is refused with E217 first. The account still receives: a credit sent to its actor without its grant lands, also in a transaction it signed. `FreezeOp::ReleaseAccount { account }` leaves the marker empty. The all-zero id names no account (E225).
 - **What a freeze never stops.** Management operations: the admin's operations, nominate, accept and renounce on the freeze slot, and the freeze operations. A frozen account that holds a role still runs that role's management operations, but its program messages, admin-only ones included, are refused (E218) unless exempt.
 - **Exempt messages.** A message marked `#[exempt(Freeze)]` runs through both kinds of freeze. It still needs its holders, so an exempt admin-only message is still refused to a stranger (E103). The exemption covers that message only, not the messages its handler sends, which ask for clearance where they run. An exempt message still never runs at a frozen account's marker (E227).
 
@@ -230,16 +230,16 @@ The guard's own refusals name the root role, the admin, as in `lez-authority/adm
 
 ## Overhead
 
-Measured on 2026-12-12 from the token sample's guest under the risc0 executor, per guest execution, with nothing frozen. [`docs/overhead.md`](docs/overhead.md) has the harness, every hop and the transaction sizes.
+Measured on 2026-12-14 on LEZ v0.4.1, from the token sample's guest under the risc0 executor, per guest execution, with nothing frozen. [`docs/overhead.md`](docs/overhead.md) has the harness, every hop and the transaction sizes.
 
 | Operation | Executions | Cycles |
 | --- | ---: | ---: |
-| mint | 5 | 80,156 |
-| transfer | 5 | 77,601 |
-| freeze one account | 3 | 51,546 |
-| release one account | 3 | 51,928 |
+| mint | 5 | 87,252 |
+| transfer | 5 | 84,565 |
+| freeze one account | 3 | 57,237 |
+| release one account | 3 | 57,572 |
 
-About 70 percent of a transfer is the freeze: a request for clearance from each of the two hops, answered at the config, and the check at the sender's marker, each one more execution. No list of frozen accounts exists, so no count grows with how many accounts are frozen. In transaction size, a transaction that runs a freezable message names the config actor and the marker of each caller the config checks, 64 bytes each. The wallet declares the cycles it measured plus 25 percent: on the live run of 2026-12-04 a transfer declared 96,238 of the wallet's default budget of 2,000,000. A call that reverts pays for all the gas it declared: the wallet's default 2,000,000 when its own simulation already reverted.
+About two thirds of a transfer is the freeze: a request for clearance from each of the two hops, answered at the config, and the check at the sender's marker, each one more execution. No list of frozen accounts exists, so no count grows with how many accounts are frozen. In transaction size, a transaction that runs a freezable message names the config actor and the marker of each caller the config checks, 65 bytes each. The wallet declares the cycles it measured plus 25 percent: on the live run of 2026-12-14 a transfer declared 105,683, about 1 percent of the wallet's default gas limit of 10,000,000. The wallet refuses a call whose own simulation reverts, and a call sent anyway declares and pays the whole limit.
 
 ## Security notes
 
@@ -247,9 +247,9 @@ About 70 percent of a transfer is the freeze: a request for clearance from each 
 - **Revoke a hostile freeze authority before nominating its successor.** While it holds the slot, the freeze authority nominates too, so it can replace or cancel the admin's offer. The admin's renounce empties the slot first, and the admin's nomination then stands alone.
 - **A freeze cannot lock the admin out.** Management operations run through a freeze, so the admin replaces or revokes a freeze authority that froze the program, and a successor releases it.
 - **The admin does not freeze as the admin.** Only the freeze authority freezes and releases (E103). But the admin appoints the freeze authority and may appoint its own account or another key it holds, so the split separates keys and does not protect against the admin. Who holds the freeze slot can be read from the config.
-- **A frozen account is refused as a caller, not as a person.** Identity is the engine's: the seat's account, or the actor's account when it signed. A message without a caller gets the program-wide check alone. Whoever holds the account's key can still act through another account ([ADR-0001](docs/adr/0001-a-freeze-reaches-every-actor.md)). An account is frozen whichever program reached it, since the via is not compared.
+- **A frozen account is refused as a caller, not as a person.** Identity is the engine's: the seat's account, or the actor's account when the message holds the actor's grant. A message without a caller gets the program-wide check alone. Whoever holds the account's key can still act through another account ([ADR-0001](docs/adr/0001-a-freeze-reaches-every-actor.md)). An account is frozen whichever program reached it, since the via is not compared.
 - **A freeze outlives a renounce.** A standing freeze and every frozen account stay until a freeze authority releases them. Once the admin is renounced, a freeze the last freeze authority leaves behind when it renounces stays for good ([ADR-0005](docs/adr/0005-the-freeze-slot-is-born-with-the-config.md)).
-- **A signature counts for the whole transaction.** Away from the config, the caller is the actor's account whenever that account signed the transaction, whoever sent the message there. So in a transaction a frozen account signs, every freezable message handled at its actor is refused, a credit to it included.
+- **A caller needs its grant.** Away from the config, the caller is the actor's account only when the message holds that actor's grant: the transaction's own message to a signer's actor, a message its program seeds to that actor, or one whose sender lends the grant. So a frozen account's own transfer is refused, and a credit sent to its actor without its grant lands, also in a transaction it signed ([lez-authority ADR-0011](../docs/adr/0011-authorization-follows-lez-v0-4-1-grants.md)).
 - **A message a handler sends to the config has no caller.** An exempt message handled at a frozen account's actor can send a freezable message on to the config. That message has no caller, so it gets the program-wide check alone. A config handler that treats a message from an account's actor as sent by that account lets a frozen account through.
 - **Only the freeze authority marks an account.** No handler writes a state that starts with the mark (E228), no program message runs at a marker that holds the mark (E227), and a marker takes the freeze's own messages from the config alone (E123).
 - **An exempt message runs through every freeze.** An exempt open message runs for anyone while the program is frozen. Forgetting `#[exempt(Freeze)]` leaves a message frozen with the program, which fails safe. Exempting a message that moves value lets it move value while the program is frozen.

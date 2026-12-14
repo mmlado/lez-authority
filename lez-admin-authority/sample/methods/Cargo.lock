@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "admin-sample-core"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -1522,7 +1522,7 @@ dependencies = [
 
 [[package]]
 name = "lez-admin-authority"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "lez-admin-authority-macros",
  "lez-authority",
@@ -1530,14 +1530,14 @@ dependencies = [
 
 [[package]]
 name = "lez-admin-authority-macros"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "lez-authority-macro-support",
 ]
 
 [[package]]
 name = "lez-authority"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -1548,7 +1548,7 @@ dependencies = [
 
 [[package]]
 name = "lez-authority-core"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "borsh",
  "lee_core",
@@ -1556,7 +1556,7 @@ dependencies = [
 
 [[package]]
 name = "lez-authority-macro-support"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1566,7 +1566,7 @@ dependencies = [
 
 [[package]]
 name = "lez-authority-macros"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 dependencies = [
  "lez-authority-macro-support",
 ]

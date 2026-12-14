@@ -32,7 +32,10 @@ jobs:
         run: |
           curl -L https://risczero.com/install | bash
           echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
-          "$HOME/.risc0/bin/rzup" install
+          "$HOME/.risc0/bin/rzup" install rust 1.94.1
+          "$HOME/.risc0/bin/rzup" install cpp 2024.1.5
+          "$HOME/.risc0/bin/rzup" install r0vm 3.1.0
+          "$HOME/.risc0/bin/rzup" install cargo-risczero 3.1.0
       - name: Build the sample guest
         run: cargo build --release --locked --manifest-path sample/methods/Cargo.toml
       - name: Assert the sample program binary exists
