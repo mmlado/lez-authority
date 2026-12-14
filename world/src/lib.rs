@@ -1,8 +1,8 @@
 //! Test support for this repository: programs run in process through LEZ's own executor.
 //!
 //! A [`World`] holds programs and their actor states. [`World::transact`] hands one public
-//! transaction to `lee_core`'s executor, which delivers every message and decides who
-//! authorized what, as it does in the sequencer. The world only runs the programs and keeps
+//! transaction to `lee_core`'s executor, which delivers every message and decides which grants
+//! each delivery holds, as it does in the sequencer. The world only runs the programs and keeps
 //! the states.
 //!
 //! This crate is outside the versioning promise. Its interface may change in any release.
@@ -14,8 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lee_core::RootCall;
 use lee_core::account::{AccountId, Actor, ActorState};
 use lee_core::execution_state::{
-    ExecutionEnvironment, ExecutionError, PublicExecutionContext, TransactionEntry, TransitionView,
-    WholeExecution,
+    Authority, ExecutionEnvironment, ExecutionError, PublicExecutionContext, TransactionEntry,
+    TransitionView, WholeExecution,
 };
 use lee_core::program::{MessageBody, ReceiveInput, Response, Transition};
 
@@ -37,7 +37,10 @@ pub struct Transaction {
     pub message: Vec<u8>,
     /// Every actor the transaction reaches. The executor refuses a delivery to any other.
     pub actors: Vec<Actor>,
-    /// The accounts that authorized the transaction. The world checks no signature, so it
+    /// The accounts that authorized the transaction. Every actor in `actors` on one of them is
+    /// marked `Authority::Signer`, and the root call holds the grants over those actors. A later
+    /// delivery holds a grant only when its sender attaches one it holds, or when the sending
+    /// program's seed derives the receiver's account. The world checks no signature, so it
     /// takes any account here, a PDA too.
     pub signers: Vec<AccountId>,
     /// Accounts the transaction vouches for, as a client does with a key or a PDA's program
@@ -143,7 +146,15 @@ impl<E> World<E> {
             vouched: signers.iter().copied().chain(evidence).collect(),
             trace: Vec::new(),
         };
-        let context = PublicExecutionContext::new(actors, signers.clone());
+        let marked = actors.into_iter().map(|actor| {
+            let authority = if signers.contains(&actor.account_id) {
+                Authority::Signer
+            } else {
+                Authority::None
+            };
+            (actor, authority)
+        });
+        let context = PublicExecutionContext::new(marked, signers.clone());
         let root = TransactionEntry::Sync(RootCall { to, message });
         let public = WholeExecution::new(context, root, Vec::new(), None, &[])?
             .execute(&mut run)?

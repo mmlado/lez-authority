@@ -29,6 +29,8 @@ pub fn handle(_input: &ReceiveInput, _message: Message) -> Response {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use lee_core::account::{AccountId, Actor, ActorState};
 
     use super::*;
@@ -40,7 +42,7 @@ mod tests {
         let input = ReceiveInput {
             receiver: Actor::new(AccountId::new([1; 32]), AccountId::new([7; 32])),
             from: None,
-            is_authorized: false,
+            grants: BTreeSet::new(),
             pre_state: ActorState::from(Vec::new()),
             message: borsh::to_vec(&message).unwrap(),
         };

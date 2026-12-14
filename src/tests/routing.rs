@@ -255,7 +255,7 @@ fn the_config_reaches_another_actor_of_the_program() {
     assert_eq!(sent.to, Actor::new(target, PROGRAM));
     let at_target = step_at(&trace, sent.to);
     assert_eq!(at_target.input.from, Some(config_actor()));
-    assert!(!at_target.input.is_authorized);
+    assert!(!at_target.input.is_authorized());
     assert_eq!(at_target.response.post_state.as_deref(), Some(&[1u8][..]));
     assert!(at_target.response.sync_messages.is_empty());
 }
@@ -270,6 +270,7 @@ fn a_config_only_message_from_anyone_else_is_refused() {
         Wire::Program(Msg::Pass {
             to: to.account_id,
             bytes: borsh::to_vec(&Wire::Program(Msg::Mark)).unwrap(),
+            lend: true,
         })
     };
     assert_eq!(
@@ -318,7 +319,7 @@ fn a_forward_from_another_program_is_refused() {
         inner: borsh::to_vec(&Wire::<Msg>::op::<First>(Op::Init)).unwrap(),
     }));
     let foreign = Actor::new(KEY, ELSEWHERE);
-    let through = sent_on(config_actor(), &borsh::to_vec(&hop).unwrap());
+    let through = sent_on(config_actor(), &borsh::to_vec(&hop).unwrap(), true);
     assert_eq!(
         run_bytes(None, foreign, &[], through, &[]).err(),
         Some(Refusal::of::<First>(AuthorityError::NotOwnProgram))
@@ -338,6 +339,7 @@ fn a_handler_cannot_forge_a_hop() {
     let pass = Msg::Pass {
         to: config_actor().account_id,
         bytes: borsh::to_vec(&hop).unwrap(),
+        lend: true,
     };
     assert_eq!(
         run(None, seat_of(PROGRAM), &[], pass.into()).err(),
@@ -366,6 +368,7 @@ fn a_handler_at_the_config_cannot_send_it_a_library_message() {
     let pass = Msg::Pass {
         to: config_actor().account_id,
         bytes: borsh::to_vec(&Wire::<Msg>::op::<First>(Op::Renounce)).unwrap(),
+        lend: true,
     };
     assert_eq!(
         run(Some(&two(None)), config_actor(), &[], pass.into()).err(),

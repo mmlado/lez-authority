@@ -52,11 +52,12 @@ fn clearance(authorized: bool) -> Wire<Halt> {
 }
 
 /// `message` handled at `KEY`'s seat of a program with the roles `(First, Marking)` over `pre`,
-/// sent by `from` and signed by `KEY` when `authorized`. The delivery there, in a transaction
-/// that passes.
+/// sent by `from` and signed by `KEY` when `signed`. A sender other than the client lends the
+/// seat's grant when `lend`. The delivery there, in a transaction that passes.
 fn handled_with(
     from: Option<Actor>,
-    authorized: bool,
+    signed: bool,
+    lend: bool,
     pre: Option<&RootAndMark>,
     message: Halt,
     handler: fn(&ReceiveInput, Halt) -> Response,
@@ -69,12 +70,13 @@ fn handled_with(
             let pass = Wire::Program(Halt::Pass {
                 to: seat,
                 bytes: message.clone(),
+                lend,
             });
             (sender, borsh::to_vec(&pass).unwrap())
         }
-        Some(sender) => (sender, sent_on(seat, &message)),
+        Some(sender) => (sender, sent_on(seat, &message, lend)),
     };
-    let signers = if authorized { vec![KEY] } else { Vec::new() };
+    let signers = if signed { vec![KEY] } else { Vec::new() };
     let trace = deliver::<(First, Marking), RootAndMark, Halt>(
         &states(pre),
         root,
@@ -88,15 +90,40 @@ fn handled_with(
         .find(|step| step.input.receiver == seat && step.input.message == message)
         .expect("the message reached the seat");
     assert_eq!(step.input.from, from);
-    assert_eq!(step.input.is_authorized, authorized);
+    assert_eq!(
+        step.input.is_authorized(),
+        signed && (from.is_none() || lend)
+    );
     Ok(step.clone())
 }
 
 /// What the guard returned at `KEY`'s seat for `message`, in a program whose config clears it.
+/// A sender other than the client lends the seat's grant.
 fn handled(from: Option<Actor>, authorized: bool, message: Halt) -> Response {
-    handled_with(from, authorized, Some(&root_and_mark()), message, halt)
-        .unwrap()
-        .response
+    handled_with(
+        from,
+        authorized,
+        true,
+        Some(&root_and_mark()),
+        message,
+        halt,
+    )
+    .unwrap()
+    .response
+}
+
+/// [`handled`] signed by `KEY`, from a sender that keeps the seat's grant.
+fn handled_unlent(from: Actor, message: Halt) -> Response {
+    handled_with(
+        Some(from),
+        true,
+        false,
+        Some(&root_and_mark()),
+        message,
+        halt,
+    )
+    .unwrap()
+    .response
 }
 
 #[test]
@@ -106,6 +133,13 @@ fn a_message_handled_elsewhere_asks_the_config_for_clearance() {
             let response = handled(from, authorized, Halt::Open);
             assert_eq!(clearance_in(&response), Some(Clearance { authorized }));
         }
+    }
+    for from in senders().into_iter().flatten() {
+        let response = handled_unlent(from, Halt::Open);
+        assert_eq!(
+            clearance_in(&response),
+            Some(Clearance { authorized: false })
+        );
     }
 }
 
@@ -128,11 +162,20 @@ fn a_message_the_config_sends_on_asks_for_clearance_too() {
             assert_eq!(clearance_in(&response), Some(Clearance { authorized }));
         }
     }
+    for message in [Halt::Open, Halt::FromConfig, Halt::Gated] {
+        let response = handled_unlent(config_actor(), message);
+        assert_eq!(
+            clearance_in(&response),
+            Some(Clearance { authorized: false })
+        );
+    }
 }
 
 #[test]
 fn an_exempt_message_the_config_sends_on_asks_for_none() {
     let response = handled(Some(config_actor()), true, Halt::FromConfigExempt);
+    assert_eq!(clearance_in(&response), None);
+    let response = handled_unlent(config_actor(), Halt::FromConfigExempt);
     assert_eq!(clearance_in(&response), None);
 }
 
@@ -158,23 +201,31 @@ fn an_exempt_message_handled_elsewhere_asks_for_none() {
         assert_eq!(clearance_in(&response), None);
         assert!(response.sync_messages.is_empty());
     }
+    for from in senders().into_iter().flatten() {
+        let response = handled_unlent(from, Halt::Exempt);
+        assert!(response.sync_messages.is_empty());
+    }
 }
 
 #[test]
 fn without_a_refusing_role_nothing_asks_for_clearance() {
     let seat = seat_of(KEY);
     let message = borsh::to_vec(&Wire::Program(Msg::SetValue(1))).unwrap();
-    for from in senders() {
+    for (from, lend) in senders()
+        .into_iter()
+        .flat_map(|from| [(from, true), (from, false)])
+    {
         let (root, sent) = match from {
             None => (seat, message.clone()),
             Some(sender) if sender.program_account_id == PROGRAM => {
                 let pass = Wire::Program(Msg::Pass {
                     to: KEY,
                     bytes: message.clone(),
+                    lend,
                 });
                 (sender, borsh::to_vec(&pass).unwrap())
             }
-            Some(sender) => (sender, sent_on(seat, &message)),
+            Some(sender) => (sender, sent_on(seat, &message, lend)),
         };
         let trace = run_bytes(Some(&two(None)), root, &[KEY], sent, &[seat]).unwrap();
         let step = trace
@@ -182,7 +233,7 @@ fn without_a_refusing_role_nothing_asks_for_clearance() {
             .find(|step| step.input.receiver == seat && step.input.message == message)
             .expect("the message reached the seat");
         assert_eq!(step.input.from, from);
-        assert!(step.input.is_authorized);
+        assert_eq!(step.input.is_authorized(), from.is_none() || lend);
         assert!(step.response.sync_messages.is_empty());
     }
 }
@@ -249,7 +300,7 @@ fn a_clearance_sees_the_sender_only_when_it_authorized() {
 fn a_clearance_from_outside_the_program_is_refused() {
     let request = borsh::to_vec(&clearance(true)).unwrap();
     let foreign = Actor::new(KEY, ELSEWHERE);
-    let through = sent_on(config_actor(), &request);
+    let through = sent_on(config_actor(), &request, true);
     for (root, message) in [(config_actor(), request.clone()), (foreign, through)] {
         assert_eq!(
             deliver::<(First, Marking), RootAndMark, Halt>(
@@ -319,7 +370,7 @@ fn forge_clearance(_input: &ReceiveInput, _message: Halt) -> Response {
 #[test]
 fn a_handler_cannot_send_the_config_a_request_for_clearance() {
     assert_eq!(
-        handled_with(None, false, None, Halt::Exempt, forge_clearance).err(),
+        handled_with(None, false, true, None, Halt::Exempt, forge_clearance).err(),
         Some(Refusal::of::<First>(AuthorityError::LibrarySend))
     );
 }

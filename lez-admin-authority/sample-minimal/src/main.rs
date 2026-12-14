@@ -67,7 +67,7 @@ mod tests {
         let input = ReceiveInput {
             receiver,
             from,
-            is_authorized: authorized,
+            grants: authorized.then_some(receiver).into_iter().collect(),
             pre_state: ActorState::from(pre),
             message: borsh::to_vec(&message).unwrap(),
         };

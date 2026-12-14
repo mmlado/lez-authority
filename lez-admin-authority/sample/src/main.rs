@@ -123,7 +123,7 @@ mod tests {
         ReceiveInput {
             receiver,
             from,
-            is_authorized,
+            grants: is_authorized.then_some(receiver).into_iter().collect(),
             pre_state: ActorState::from(pre),
             message: borsh::to_vec(message).unwrap(),
         }
