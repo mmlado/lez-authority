@@ -56,8 +56,7 @@ fn handle_message(input: &ReceiveInput, message: Message) -> Response {
             Response::set_state(borsh::to_vec(&config).expect("the config encodes"))
         }
         Message::Transfer { to, amount } => {
-            assert!(input.is_authorized, "the sender must sign the transfer");
-            // rc3 authorizes per transaction, so a relaying program would act on the signature.
+            assert!(input.is_authorized(), "the sender must sign the transfer");
             assert!(
                 input.from.is_none(),
                 "a transfer is sent by the transaction itself"

@@ -12,7 +12,7 @@ publish = false
 [dependencies]
 freeze-sample-core = { path = "../core" }
 anyhow = "1"
-lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1" }
 lez-freeze-authority = { path = "../../lez-freeze-authority" }
 sample-runner-kit = { path = "../../../sample-runner-kit" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

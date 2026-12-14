@@ -145,7 +145,7 @@ where
             return response;
         }
         let request = Wire::<()>::Library(LibraryMessage::Clearance(Clearance {
-            authorized: input.is_authorized,
+            authorized: input.is_authorized(),
         }));
         response.send_sync(config_actor, &request)
     };
@@ -370,7 +370,7 @@ where
 
 /// Hop 1, at the sender's own actor: vouch and forward the message as it arrived.
 fn seat(input: &ReceiveInput, config_actor: Actor) -> Result<Response, AuthorityError> {
-    if !input.is_authorized {
+    if !input.is_authorized() {
         return Err(AuthorityError::MissingSignature);
     }
     let hop = Wire::<()>::Library(LibraryMessage::Forwarded(Forwarded {
