@@ -318,11 +318,7 @@ fn write(input: &ReceiveInput, message: Write) -> Response {
         Write::Panic => panic!("the handler ran"),
         Write::SendOn(to, bytes) => {
             let mut response = Response::keep_state();
-            response.sync_messages.push(SyncMessage {
-                to,
-                message: bytes,
-                pda_seeds: BTreeSet::new(),
-            });
+            response.sync_messages.push(relayed(input, to, bytes, true));
             response
         }
     }
@@ -369,7 +365,7 @@ fn at<G: Roles<Watched, Write> + 'static>(
             let send_on = Wire::Program(Write::SendOn(receiver, message.clone()));
             (sender, borsh::to_vec(&send_on).unwrap())
         }
-        Some(sender) => (sender, sent_on(receiver, &message)),
+        Some(sender) => (sender, sent_on(receiver, &message, true)),
     };
     let signers = if authorized {
         vec![receiver.account_id]
@@ -382,7 +378,7 @@ fn at<G: Roles<Watched, Write> + 'static>(
         .find(|step| step.input.receiver == receiver && step.input.message == message)
         .expect("the message reached its actor");
     assert_eq!(step.input.from, from);
-    assert_eq!(step.input.is_authorized, authorized);
+    assert_eq!(step.input.is_authorized(), authorized);
     Ok(step.response.clone())
 }
 

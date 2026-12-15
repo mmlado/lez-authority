@@ -72,8 +72,8 @@ pub const fn seed(label: &[u8]) -> PdaSeed {
 /// other than the config.
 ///
 /// The handler of a message that came through a seat sees `input.from` as the sender's own
-/// actor and `input.message` as the hop. A PDA holder's grant comes with the call, so every
-/// program the handler calls receives it too.
+/// actor and `input.message` as the hop. The hop carries no grant, so neither the handler nor
+/// any program it calls holds the holder's authority.
 ///
 /// # Panics
 /// On every refusal, with [`Refusal::text`] as the text.
@@ -145,7 +145,7 @@ where
             return response;
         }
         let request = Wire::<()>::Library(LibraryMessage::Clearance(Clearance {
-            authorized: input.is_authorized,
+            authorized: input.is_authorized(),
         }));
         response.send_sync(config_actor, &request)
     };
@@ -341,7 +341,7 @@ where
 }
 
 /// A request for clearance at the config: the refusing role's answer, with no handler. The
-/// caller is the sending actor's account when it authorized the transaction.
+/// caller is the sending actor's account when that actor held its own grant.
 fn answer_clearance<Rs, C, M>(
     input: &ReceiveInput,
     config_actor: Actor,
@@ -370,7 +370,7 @@ where
 
 /// Hop 1, at the sender's own actor: vouch and forward the message as it arrived.
 fn seat(input: &ReceiveInput, config_actor: Actor) -> Result<Response, AuthorityError> {
-    if !input.is_authorized {
+    if !input.is_authorized() {
         return Err(AuthorityError::MissingSignature);
     }
     let hop = Wire::<()>::Library(LibraryMessage::Forwarded(Forwarded {

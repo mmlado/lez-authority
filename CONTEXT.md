@@ -13,8 +13,16 @@ A config account with no state yet. Only the root role's install creates the con
 _Avoid_: empty config, default config
 
 **Seat**:
-A sender's own actor under the program, `(sender, program)`. The only place the runtime says whether the sender authorized the transaction.
+A sender's own actor under the program, `(sender, program)`. The only place a message shows the sender's authority: its delivery there holds the seat's grant.
 _Avoid_: signer actor, caller actor
+
+**Grant**:
+Authority over one actor, held by a message's delivery. The transaction's own call holds one over each actor the transaction marks as a signer's, a later delivery one over its own actor when the sending program's seed derives the actor's account, and any delivery the grants its sender lent it.
+_Avoid_: signature, authorization bit (rc3's)
+
+**Lend**:
+To attach a grant a delivery holds to a sync message it sends, so the message's delivery holds it too. Only a held grant can be lent.
+_Avoid_: inherit (rc3's any-depth rule), forward
 
 **Hop**:
 The forward from a seat to the config account, carrying the original message and the program that reached the seat. Built only by the guard.
@@ -25,11 +33,11 @@ Who holds a role: an account together with its via.
 _Avoid_: owner, authority (the v0.2 word), admin (the role's name)
 
 **Via**:
-The program a holder acts through, or none for a key that signs at top level. A PDA holder's via is the program that grants its seed.
+The program a holder acts through, or none for a key that signs at top level. A PDA holder's via is the program whose seed derives it.
 _Avoid_: governance, delegate
 
 **Caller**:
-The sender of a message as the guard saw it: in a hop, the seat's account and its via, and at a request for clearance, the sending actor's account alone, when that account authorized the transaction. Only the guard builds one.
+The sender of a message as the guard saw it: in a hop, the seat's account and its via, and at a request for clearance, the sending actor's account alone, when that actor held its own grant. Only the guard builds one.
 _Avoid_: signer, origin
 
 **Slot**:
@@ -88,7 +96,7 @@ The account named in a nomination. It becomes the holder only by accepting throu
 _Avoid_: pending holder
 
 **Seed proof**:
-What a PDA nominee's accept carries: the seed that, with the program that reached the seat, derives the nominee. Without it a program that merely inherited a grant could accept on the nominee's behalf.
+What a PDA nominee's accept carries: the seed that, with the program that reached the seat, derives the nominee. Without it a program that was lent the seat's grant could accept on the nominee's behalf.
 _Avoid_: PDA claim
 
 **Open message**:

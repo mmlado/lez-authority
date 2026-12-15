@@ -117,6 +117,7 @@ enum Msg {
     Pass {
         to: AccountId,
         bytes: Vec<u8>,
+        lend: bool,
     },
     PassAsync {
         to: AccountId,
@@ -130,13 +131,11 @@ fn handle(input: &ReceiveInput, message: Msg) -> Response {
     if let Msg::Mark = message {
         return Response::set_state(vec![1]);
     }
-    if let Msg::Pass { to, bytes } = message {
+    if let Msg::Pass { to, bytes, lend } = message {
         let mut response = Response::keep_state();
-        response.sync_messages.push(SyncMessage {
-            to: Actor::new(to, PROGRAM),
-            message: bytes,
-            pda_seeds: BTreeSet::new(),
-        });
+        response
+            .sync_messages
+            .push(relayed(input, Actor::new(to, PROGRAM), bytes, lend));
         return response;
     }
     if let Msg::PassAsync { to, bytes } = message {
@@ -183,22 +182,35 @@ type States = BTreeMap<Actor, Vec<u8>>;
 /// What starts a message that asks another program to send bytes on.
 const SEND_ON: [u8; 8] = *b"send on:";
 
-/// A message for another program: send `bytes` on to `to`.
-fn sent_on(to: Actor, bytes: &[u8]) -> Vec<u8> {
-    borsh::to_vec(&(SEND_ON, to, bytes)).unwrap()
+/// A message for another program: send `bytes` on to `to`, lending the grant over `to` when
+/// `lend`.
+fn sent_on(to: Actor, bytes: &[u8], lend: bool) -> Vec<u8> {
+    borsh::to_vec(&(SEND_ON, to, bytes, lend)).unwrap()
+}
+
+/// `bytes` on to `to`, with the grant over `to` that `input` holds when `lend`.
+fn relayed(input: &ReceiveInput, to: Actor, bytes: Vec<u8>, lend: bool) -> SyncMessage {
+    let relayed = SyncMessage {
+        to,
+        message: bytes,
+        pda_seeds: BTreeSet::new(),
+        grants: BTreeSet::new(),
+    };
+    if lend {
+        relayed.with_lent_grant(input)
+    } else {
+        relayed
+    }
 }
 
 /// Any other program. It sends bytes on when its message asks it to, and otherwise does
 /// nothing.
 fn other_program(input: &ReceiveInput) -> Result<Response, Refusal> {
     let mut response = Response::keep_state();
-    if let Ok((SEND_ON, to, bytes)) = borsh::from_slice::<([u8; 8], Actor, Vec<u8>)>(&input.message)
+    if let Ok((SEND_ON, to, bytes, lend)) =
+        borsh::from_slice::<([u8; 8], Actor, Vec<u8>, bool)>(&input.message)
     {
-        response.sync_messages.push(SyncMessage {
-            to,
-            message: bytes,
-            pda_seeds: BTreeSet::new(),
-        });
+        response.sync_messages.push(relayed(input, to, bytes, lend));
     }
     Ok(response)
 }
@@ -514,7 +526,7 @@ where
     let input = ReceiveInput {
         receiver,
         from,
-        is_authorized: authorized,
+        grants: authorized.then_some(receiver).into_iter().collect(),
         pre_state: ActorState::from(pre.map(|c| borsh::to_vec(c).unwrap()).unwrap_or_default()),
         message: borsh::to_vec(&message).unwrap(),
     };
@@ -573,6 +585,7 @@ enum Halt {
     Pass {
         to: Actor,
         bytes: Vec<u8>,
+        lend: bool,
     },
 }
 
@@ -587,13 +600,9 @@ fn halt(input: &ReceiveInput, message: Halt) -> Response {
     if let Halt::WriteAndSend = message {
         return Response::set_state(vec![7]).send_sync(seat_of(OTHER), &Wire::Program(Halt::Open));
     }
-    if let Halt::Pass { to, bytes } = message {
+    if let Halt::Pass { to, bytes, lend } = message {
         let mut response = Response::keep_state();
-        response.sync_messages.push(SyncMessage {
-            to,
-            message: bytes,
-            pda_seeds: BTreeSet::new(),
-        });
+        response.sync_messages.push(relayed(input, to, bytes, lend));
         return response;
     }
     Response::keep_state()

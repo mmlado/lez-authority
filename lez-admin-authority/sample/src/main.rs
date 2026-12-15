@@ -123,7 +123,7 @@ mod tests {
         ReceiveInput {
             receiver,
             from,
-            is_authorized,
+            grants: is_authorized.then_some(receiver).into_iter().collect(),
             pre_state: ActorState::from(pre),
             message: borsh::to_vec(message).unwrap(),
         }
@@ -393,8 +393,7 @@ mod tests {
         );
     }
 
-    // The admin signed a transaction rooted in some other program, which then reached the
-    // admin's seat. The seat is authorized, but the config refuses the program in the middle.
+    // The program in the middle lent the seat the admin's grant. The config still refuses it.
     #[test]
     #[should_panic(expected = "the admin acts at top level")]
     fn a_change_entered_from_another_program_is_refused() {

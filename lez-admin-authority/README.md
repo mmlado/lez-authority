@@ -10,7 +10,7 @@
 
 Single-admin authority for LEZ actor programs (LEZ 0.4): one admin per program, installed by the deployer, handed over by nominate and accept, renounceable, and checked before the handler for every message marked `#[only(Admin)]`, the way `onlyOwner` marks a Solidity function. The program stays a plain LEZ program. A pure Rust library with no SPEL dependency, built on [lez-authority](../README.md), which owns the guard, the routing and the slot. The admin is one role of lez-authority's role sets, and [lez-freeze-authority](../lez-freeze-authority/README.md) adds a second, a freeze authority, without changing the admin. A SPEL shim (level 3) is planned.
 
-Status: `v0.2.0`. See [Versioning and stability](#versioning-and-stability) for what a release promises. Pinned to logos-execution-zone `v0.4.0-rc3` (2026-11-11) and lez-authority `v0.2.0`. The v0.2.4 line lives in [spel-admin-authority](https://github.com/mmlado/spel-admin-authority) and stays as it is. Coming from it: [docs/migration-from-v0.2.md](docs/migration-from-v0.2.md).
+Status: `v0.3.0-alpha.1`. See [Versioning and stability](#versioning-and-stability) for what a release promises. Pinned to logos-execution-zone `v0.4.1` (2026-11-30), with lez-authority of the same release. The v0.2.4 line lives in [spel-admin-authority](https://github.com/mmlado/spel-admin-authority) and stays as it is. Coming from it: [docs/migration-from-v0.2.md](docs/migration-from-v0.2.md).
 
 ## What it does
 
@@ -61,13 +61,13 @@ The handler, its signature and the entry point are what they would be without th
 
 ## How a message travels
 
-LEZ 0.4 tells a handler only whether the account it runs on authorized the transaction. So an admin operation, or a message that needs the admin, goes to the sender's own actor under the program first, the seat, which forwards it to the config account naming the program that reached it. Any other message runs where it is sent, as it would without the library.
+LEZ 0.4 hands a handler the grants its delivery holds, and the admin's grant shows on every path only at the admin's own actor. So an admin operation, or a message that needs the admin, goes to the sender's own actor under the program first, the seat, which forwards it to the config account naming the program that reached it. Any other message runs where it is sent, as it would without the library.
 
 ```text
 open:        client ──► wherever it is sent, the config for config state
 
 admin-only:  client ──► (admin, P) ──forward──► (config, P)
-                        signed?                 forward from an actor of P?
+                        authorized?             forward from an actor of P?
                                                 from == admin, via matches?
                                                 then the handler
 
@@ -97,13 +97,13 @@ Identity comes from the engine's `from` at every hop, never from a field in the 
 ```toml
 [dependencies]
 borsh = { version = "1", features = ["derive"] }
-lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.0-rc3" }
-lez-admin-authority = { git = "https://github.com/mmlado/lez-admin-authority", tag = "v0.2.0" }
+lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1" }
+lez-admin-authority = { git = "https://github.com/mmlado/lez-authority", tag = "v0.3.0-alpha.1" }
 ```
 
 The `lee_core` source must match the one this repo pins, spelt the same way: cargo treats a tag and a rev as different sources even when they point at the same commit, and two copies of `lee_core` do not compile. `lez-authority` comes in transitively.
 
-The guest builds with the risc0 toolchain, installed through `rzup`, at risc0 3.0.5 and Rust 1.98.1. [`ci/consumer-fixture`](ci/consumer-fixture/) is the smallest complete setup: a methods crate with `risc0_build::embed_methods` and a guest crate that depends on this library.
+The guest builds with the risc0 toolchain, installed through `rzup`, at risc0 3.1.0 and Rust 1.94.1, the versions [`sample/RUN.md`](sample/RUN.md) names. [`ci/consumer-fixture`](ci/consumer-fixture/) is the smallest complete setup: a methods crate with `risc0_build::embed_methods` and a guest crate that depends on this library.
 
 ## Integration steps
 
@@ -149,7 +149,7 @@ fn run(
     let input = ReceiveInput {
         receiver,
         from,
-        is_authorized: authorized,
+        grants: authorized.then_some(receiver).into_iter().collect(),
         pre_state: ActorState::from(pre),
         message: borsh::to_vec(&message).unwrap(),
     };
@@ -233,26 +233,26 @@ A refusal is a panic with a stable code: `lez-authority/admin E103: the signing 
 
 ## Overhead
 
-Measured on 2026-12-12 from the sample's guest under the risc0 executor, per guest execution. [`docs/overhead.md`](docs/overhead.md) has the harness and every hop.
+Measured on 2026-12-14 on LEZ v0.4.1, from the sample's guest under the risc0 executor, per guest execution. [`docs/overhead.md`](docs/overhead.md) has the harness and every hop.
 
 | Operation | Hops | Cycles |
 | --- | --- | ---: |
-| open setter | 1 | 16,520 |
-| init | 2 | 24,138 |
-| admin setter | 2 | 29,540 |
-| nominate | 2 | 26,338 |
-| target setter | 3 | 38,734 |
+| open setter | 1 | 16,948 |
+| init | 2 | 27,594 |
+| admin setter | 2 | 33,276 |
+| nominate | 2 | 29,893 |
+| target setter | 3 | 42,860 |
 
-About 10,000 cycles is the floor of any execution of this guest, the admin check costs about 2,800 over an open write, and each hop is one execution. At the config the guard decodes the config before the handler and decodes what the handler wrote after it, on top of the handler's own decode. Those reads grow with the config's size, so keep large data on other actors of the program, not in the config. The wallet runs each call before sending it and declares the cycles it measured plus 25 percent: on the live run of 2026-12-04 the admin setter declared 36,968 and the target setter 49,599, under 2.5 percent of the wallet's default budget of 2,000,000. A call that reverts pays for all the gas it declared: the wallet's default 2,000,000 when its own simulation already reverted. In transaction size, a gated message adds the sender's seat to the actor list, a pair of 32-byte ids, and the sender's signature. The program's messages keep their encoding.
+The cheapest execution here, the target hop, costs about 11,300 cycles, the admin check about 2,800 over an open write, and each hop is one execution. At the config the guard decodes the config before the handler and decodes what the handler wrote after it, on top of the handler's own decode. Those reads grow with the config's size, so keep large data on other actors of the program, not in the config. The wallet runs each call before sending it and declares the cycles it measured plus 25 percent: on the live run of 2026-12-14 the admin setter declared 41,595 and the target setter 54,554, under 0.6 percent of the wallet's default gas limit of 10,000,000. The wallet refuses a call whose own simulation reverts, and a call sent anyway declares and pays the whole limit. In transaction size, a gated message adds the sender's seat to the actor list, 65 bytes with its authority mark, and the sender's signature. The program's messages keep their encoding.
 
 ## Security notes
 
-- **Identity is the engine's.** The config takes the sender from `from`, the seat from `is_authorized`. A message cannot name its sender.
-- **The admin's `via` is part of the admin.** A key admin acts at top level only, so a program that carries the admin's signature cannot act as the admin (E120). A PDA admin acts through its owning program only.
+- **Identity is the engine's.** The config takes the sender from `from`, the seat from `is_authorized()`. A message cannot name its sender.
+- **The admin's `via` is part of the admin.** A key admin acts at top level only, so a program that reaches the admin's seat cannot act as the admin: it is refused at the seat without the admin's grant (E104), and at the config with the grant lent to it (E120). A PDA admin acts through its owning program only.
 - **The guard runs before your code.** A forward from outside the program (E119), an admin operation or admin-only message sent straight to the config (E122), a `#[from_config]` message from anyone but the config (E123), and any message on an empty config other than `Init` (E101) are refused before the handler runs.
 - **The handler cannot touch the slot.** The guard decodes what the handler wrote and refuses a changed slot (E126).
-- **A PDA admin's grant comes with the call.** The handler, and every program it calls, holds the admin PDA's authority for that call. Make the admin a PDA that holds no assets and no other role. A program that received the grant cannot act as the admin here: it reaches the admin's seat with itself as via (E120).
-- **The handler cannot forge a hop.** The config takes a forwarded message from any actor of the program, and an unmarked message runs at any actor without a signature. So wherever the handler runs, the guard refuses a response that sends the config a library message (E135).
+- **The admin's grant stops at the seat.** The hop carries none, so neither the handler nor any program it calls holds the admin's authority, a key's or a PDA's. A program lent the grant cannot act as the admin here: it reaches the admin's seat with itself as via (E120).
+- **The handler cannot forge a hop.** The config takes a forwarded message from any actor of the program, and an unmarked message runs at any actor without the actor's grant. So wherever the handler runs, the guard refuses a response that sends the config a library message (E135).
 - **An unmarked message needs nobody.** A message without `#[only(Admin)]` runs for anyone, wherever it is sent, as in a program without the library. Forgetting `#[only(Admin)]` leaves a message open, as forgetting `onlyOwner` does.
 - **Init is gated, re-init refused.** The deployer or the genesis key, at top level, on an empty config. A second `Init` is E118, and after renounce E102.
 - **Renounce is terminal.** No recovery path, by design. An admin that loses its key leaves the program in the same state.

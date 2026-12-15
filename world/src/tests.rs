@@ -13,6 +13,8 @@ const SEED: PdaSeed = PdaSeed::new([7; 32]);
 struct Script {
     write: Option<Vec<u8>>,
     send: Vec<(Actor, Option<PdaSeed>, Script)>,
+    lend: bool,
+    attach: Vec<Actor>,
     later: Vec<Actor>,
     fail: bool,
     panic: bool,
@@ -28,9 +30,13 @@ fn scripted(input: &ReceiveInput) -> Result<Response, &'static str> {
         .write
         .map_or_else(Response::keep_state, Response::set_state);
     for (to, seed, next) in script.send {
-        response
-            .sync_messages
-            .push(SyncMessage::new(to, &next).with_pda_seeds(seed));
+        let mut message = SyncMessage::new(to, &next)
+            .with_pda_seeds(seed)
+            .with_grants(script.attach.iter().copied());
+        if script.lend {
+            message = message.with_lent_grant(input);
+        }
+        response.sync_messages.push(message);
     }
     for to in script.later {
         response
@@ -84,10 +90,10 @@ fn a_transaction_leaves_its_states_and_traces_every_delivery_in_order() {
     };
     assert_eq!(first.input.receiver, at(KEY));
     assert_eq!(first.input.from, None);
-    assert!(first.input.is_authorized);
+    assert!(first.input.is_authorized());
     assert_eq!(second.input.receiver, target);
     assert_eq!(second.input.from, Some(at(KEY)));
-    assert!(!second.input.is_authorized);
+    assert!(!second.input.is_authorized());
     assert_eq!(&second.input.pre_state[..], [9]);
     assert_eq!(second.response.post_state.as_deref(), Some(&[2u8][..]));
 }
@@ -169,7 +175,18 @@ fn an_account_is_reached_when_it_holds_state_signed_or_is_vouched_for() {
         ..signed(&script, &[target])
     };
     let outcome = signing.transact(transaction).unwrap();
-    assert!(outcome.trace[1].input.is_authorized);
+    assert!(!outcome.trace[1].input.is_authorized());
+    let lending = Script {
+        lend: true,
+        send: vec![(target, None, write(&[2]))],
+        ..Script::default()
+    };
+    let transaction = Transaction {
+        signers: vec![KEY, OTHER],
+        ..signed(&lending, &[target])
+    };
+    let outcome = world().transact(transaction).unwrap();
+    assert!(outcome.trace[1].input.is_authorized());
 }
 
 #[test]
@@ -181,7 +198,7 @@ fn a_seed_from_the_sending_program_reaches_and_authorizes_its_pda() {
     };
     let mut world = world();
     let outcome = world.transact(signed(&seeded(Some(SEED)), &[pda])).unwrap();
-    assert!(outcome.trace[1].input.is_authorized);
+    assert!(outcome.trace[1].input.is_authorized());
     let mut world = self::world();
     let other_seed = Some(PdaSeed::new([8; 32]));
     for seed in [None, other_seed] {
@@ -193,6 +210,110 @@ fn a_seed_from_the_sending_program_reaches_and_authorizes_its_pda() {
             ))
         ));
     }
+}
+
+#[test]
+fn only_the_root_call_holds_the_grants_of_the_signers_actors() {
+    let elsewhere = Actor::new(KEY, OTHER);
+    let unsigned = at(OTHER);
+    let script = Script {
+        send: vec![(elsewhere, None, Script::default())],
+        ..Script::default()
+    };
+    let mut world = world().starting_with(unsigned, vec![9]);
+    let outcome = world
+        .transact(signed(&script, &[elsewhere, unsigned]))
+        .unwrap();
+    let [root, sent] = outcome.trace.as_slice() else {
+        panic!("two deliveries");
+    };
+    assert_eq!(root.input.grants, BTreeSet::from([at(KEY), elsewhere]));
+    assert_eq!(sent.input.receiver, elsewhere);
+    assert!(sent.input.grants.is_empty());
+}
+
+#[test]
+fn a_seed_grants_the_actor_it_reaches_and_no_other_actor_of_its_account() {
+    let pda = AccountId::for_public_pda(&PROGRAM, &SEED);
+    let seeded = Actor::new(pda, OTHER);
+    let sibling = Actor::new(pda, PROGRAM);
+    let onward = |lend, attach| Script {
+        send: vec![(
+            seeded,
+            Some(SEED),
+            Script {
+                send: vec![(sibling, None, Script::default())],
+                lend,
+                attach,
+                ..Script::default()
+            },
+        )],
+        ..Script::default()
+    };
+    let outcome = world()
+        .transact(signed(&onward(true, Vec::new()), &[seeded, sibling]))
+        .unwrap();
+    let [_, at_seeded, at_sibling] = outcome.trace.as_slice() else {
+        panic!("three deliveries");
+    };
+    assert_eq!(at_seeded.input.grants, BTreeSet::from([seeded]));
+    assert!(at_sibling.input.grants.is_empty());
+    let refused = world().transact(signed(&onward(false, vec![sibling]), &[seeded, sibling]));
+    assert!(matches!(
+        refused,
+        Err(Failure::Executor(ExecutionError::UnheldGrant { actor })) if actor == sibling
+    ));
+}
+
+#[test]
+fn a_grant_passes_a_hop_only_when_its_sender_attaches_it() {
+    let middle = at(OTHER);
+    let far = Actor::new(KEY, OTHER);
+    let relay = |attach| Script {
+        send: vec![(
+            middle,
+            None,
+            Script {
+                send: vec![(far, None, Script::default())],
+                lend: true,
+                ..Script::default()
+            },
+        )],
+        attach,
+        ..Script::default()
+    };
+    let mut world = self::world().starting_with(middle, vec![9]);
+    let outcome = world
+        .transact(signed(&relay(vec![far]), &[middle, far]))
+        .unwrap();
+    let [_, at_middle, at_far] = outcome.trace.as_slice() else {
+        panic!("three deliveries");
+    };
+    assert_eq!(at_middle.input.grants, BTreeSet::from([far]));
+    assert!(!at_middle.input.is_authorized());
+    assert!(at_far.input.is_authorized());
+    let outcome = world
+        .transact(signed(&relay(Vec::new()), &[middle, far]))
+        .unwrap();
+    assert!(outcome.trace[1].input.grants.is_empty());
+    assert!(!outcome.trace[2].input.is_authorized());
+}
+
+#[test]
+fn a_sync_message_that_attaches_a_grant_its_sender_does_not_hold_fails() {
+    let unsigned = at(OTHER);
+    let script = Script {
+        send: vec![(unsigned, None, Script::default())],
+        attach: vec![unsigned],
+        ..write(&[1])
+    };
+    let mut world = world().starting_with(unsigned, vec![9]);
+    let refused = world.transact(signed(&script, &[unsigned]));
+    assert!(matches!(
+        refused,
+        Err(Failure::Executor(ExecutionError::UnheldGrant { actor })) if actor == unsigned
+    ));
+    assert_eq!(world.state(at(KEY)), []);
 }
 
 #[test]

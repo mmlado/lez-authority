@@ -7,7 +7,7 @@ For a program on [spel-admin-authority](https://github.com/mmlado/spel-admin-aut
 | LEZ v0.2 | LEZ 0.4 |
 | --- | --- |
 | A program exposes instructions, each with an account list | A program is one handler that runs at an actor, the pair of an account and the program, and receives messages |
-| Every account in the transaction comes with `is_authorized` | Only the receiving account's authorization is visible, at its own actor |
+| Every account in the transaction comes with `is_authorized` | A handler gets the grants its delivery holds, one per actor, and `is_authorized()` asks for the one over the actor it runs at |
 | Instructions are dispatched by SPEL from the IDL | The program decodes its own message enum, and there is no IDL yet |
 | Programs call each other by chained calls with account lists | Actors send each other sync and async messages, and a PDA's seed travels as a grant on a sync message |
 | Deployment is bytecode only, and the first caller of `admin_initialize` self-elects | The program id is the loader header account, whose key the deployer holds |
@@ -97,7 +97,7 @@ Numbers up to 116 follow the v0.2 table where a refusal has the same meaning. Th
 3. **The handler.** A plain LEZ handler, `fn(&ReceiveInput, Message) -> Response`, one `match` arm per variant. Marked messages reach it already checked. Where the instruction wrote another account, the arm's response sends a `#[from_config]` message to that account's actor, and the arm for that message writes it there.
 4. **The entry.** `#[lez_admin_authority::admin(config = Config, seed = CONFIG_SEED)]` on the handler, then `lee_core::actor_entrypoint!(handle_message)`.
 5. **Drop SPEL.** `spel-framework`, `admin-authority` and the macros go. The dependencies are `borsh`, `lee_core` at the pinned commit, and `lez-admin-authority`.
-6. **Build the guest** through a methods crate with `risc0_build::embed_methods`, as `sample/methods` does, with the risc0 toolchain at 3.0.5.
+6. **Build the guest** through a methods crate with `risc0_build::embed_methods`, as `sample/methods` does, with the risc0 toolchain at 3.1.0.
 7. **Deploy immutable and send `Init`** from the deployer's seat, as `admin_op(AdminOp::Init)`. Then nominate the admin the program should have, and have it accept.
 8. **Clients.** Replace IDL-driven calls with transactions from the LEZ wallet library: the root actor, the actors reached, the signer, and the message: Borsh for your enum, `admin_op` for the admin's operations. The README's transaction shapes and the runner show each one. Read the config back after each call. A refused call is not sent by default: the wallet returns `SimulatedRevert` with the refusal text. Sent anyway, it is a reverted, charged transaction with its text in the sequencer log.
 

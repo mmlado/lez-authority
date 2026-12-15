@@ -4,7 +4,7 @@
 //! program id and a seed. Inside that config sits a slot per role, with the role's holder in
 //! an [`AuthoritySlot`]. A message that needs a holder goes to the sender's own actor under
 //! the program first, the seat.
-//! The seat checks `is_authorized` and forwards the message to the config, naming the program
+//! The seat checks `is_authorized()` and forwards the message to the config, naming the program
 //! that reached it. The config trusts the forward because only this program's own actors
 //! reach it with `from_own_program()`, and every one of them runs the same code: [`guard()`].
 //! The guard refuses a handler whose response sends the config a library message, and a role

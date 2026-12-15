@@ -121,15 +121,15 @@ The two empty-looking states are refused differently on purpose: E101 means "not
 
 ## How the admin's identity is established
 
-The runtime sets `is_authorized` at an actor when the actor's account authorized the transaction: a key by signing it, a PDA by a grant from the program that derives it, carried on a sync message. That bit is visible only at the account's own actor, so the admin's message goes to the admin's seat first. The seat forwards to the config naming the program that reached it, or none at top level. The config takes the caller's account from the engine's `from`, never from the message, and accepts the forward only from an actor of its own program, which runs the same guard.
+The runtime hands a handler the grants its delivery holds, and `is_authorized()` asks whether they include the grant over the actor it runs at. An account's grant comes from its signature at the transaction's own call for a key, from a sync message its program seeds to its actor for a PDA, or from a holder that lends it. The one place it shows on every path is the account's own actor, so the admin's message goes to the admin's seat first. The seat forwards to the config naming the program that reached it, or none at top level. The config takes the caller's account from the engine's `from`, never from the message, and accepts the forward only from an actor of its own program, which runs the same guard.
 
-The admin is matched on both the account and the `via`. A key admin acts at top level only: a program that carries the admin's signature and reaches the admin's seat is refused (E120). A PDA admin acts through the program it accepted through, and only through it. See [lez-authority ADR-0001](../../docs/adr/0001-per-holder-via.md).
+The admin is matched on both the account and the `via`. A key admin acts at top level only: a program that reaches the admin's seat is refused, at the seat without the admin's grant (E104) and at the config with the grant lent to it (E120). A PDA admin acts through the program it accepted through, and only through it. See [lez-authority ADR-0001](../../docs/adr/0001-per-holder-via.md).
 
 ## Program-as-admin
 
-A PDA holds the admin role after accepting a nomination through its owning program. From then on, that program sends admin-only messages to the PDA's seat by a sync call with the PDA's seed, the seat sees the grant as authorization, and the config checks the holder's `via` against the program. A multisig vault is the expected case: on threshold, the vault program sends the admin message with the vault's seed, and the whole transaction reverts if the admin hop refuses.
+A PDA holds the admin role after accepting a nomination through its owning program. From then on, that program sends admin-only messages to the PDA's seat by a sync call with the PDA's seed, the seat holds its own grant from the seed, and the config checks the holder's `via` against the program. A multisig vault is the expected case: on threshold, the vault program sends the admin message with the vault's seed, and the whole transaction reverts if the admin hop refuses.
 
-Grants travel on sync messages only, so a vault whose execute step is an async message cannot hold the admin. The handler acting for a PDA admin, and every program it calls, holds the admin's authority for that call, so make the admin a PDA that holds no assets and no other role.
+Grants travel on sync messages only, so a vault whose execute step is an async message cannot hold the admin, and a seat reached as an async or mailbox root is never authorized. The seed's grant stops at the seat: neither the handler acting for a PDA admin nor any program it calls holds the admin's authority.
 
 Both PDA paths, accept and act, are covered by the engine's and the admin's host tests. They have not run on a sequencer yet: that needs a second program to play the owner.
 

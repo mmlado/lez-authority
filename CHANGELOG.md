@@ -5,11 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Up to 0.2.0 this file covers lez-authority only. From 0.3.0 it covers the three crates of this repository, which share one version, with a section for each crate that changed. lez-admin-authority's releases up to 0.2.0 are in [its own changelog](lez-admin-authority/CHANGELOG.md), and lez-freeze-authority's first release is 0.3.0.
+Up to 0.2.0 this file covers lez-authority only. From 0.3.0-alpha.1 it covers the three crates of this repository, which share one version, with a section for each crate that changed. lez-admin-authority's releases up to 0.2.0 are in [its own changelog](lez-admin-authority/CHANGELOG.md), and lez-freeze-authority's first release is 0.3.0-alpha.1.
 
-## [Unreleased]
+## [0.3.0-alpha.1] - 2026-12-14
 
 lez-admin-authority and lez-freeze-authority live in this repository, beside lez-authority, and the three crates share one version and one tag ([lez-authority ADR-0007](docs/adr/0007-one-repository-at-one-version.md)).
+
+Upgrading from 0.2.0, which ran on LEZ v0.4.0-rc3: this release runs on LEZ v0.4.1, whose handlers read authorization as grants ([lez-authority ADR-0011](docs/adr/0011-authorization-follows-lez-v0-4-1-grants.md)).
+
+- A `ReceiveInput` built by hand, as in a host test, takes `grants`, the actors its delivery holds a grant over, in place of `is_authorized`. `authorized.then_some(receiver).into_iter().collect()` stands for the old flag.
+- A program that sends a message on to an actor of a signing account, as a relay or a router does, lends the grant with `SyncMessage::with_lent_grant(input)`. Without it the receiving handler's `is_authorized()` is false, where rc3 set it for every actor of a signing account. A key holder's seat reached that way is refused either way, with E104 without the lend and E120 with it.
+- A client names a holder's seat with a mention that authorizes, `AccountIdentity::Public` in the wallet. Named only with `PublicNoSign`, the seat holds no grant and refuses the message (E104).
+- A seat reached as an async or mailbox root is never authorized.
+- A gated message's handler holds no grant, so a program it calls no longer sees the holder's authority, as it did on rc3 for a key holder.
 
 ### lez-authority
 
@@ -37,6 +45,11 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 
 #### Changed
 
+- `lee_core` is pinned to logos-execution-zone `v0.4.1`, by tag, in place of `v0.4.0-rc3`, and `risc0-zkvm` to 3.1.0. A consumer pins the same tag, spelt the same way.
+- The guard reads authorization through `ReceiveInput::is_authorized()`, which asks whether the delivery holds the grant over its receiving actor, in place of the `is_authorized` field. A seat runs on its own grant, from a signature, a PDA holder's seed or a lend. The guard attaches no grant to anything it sends, so a holder's grant stops at the seat, and a request for clearance says whether the handler's actor held its own grant ([lez-authority ADR-0011](docs/adr/0011-authorization-follows-lez-v0-4-1-grants.md)).
+- A key holder's seat reached through another program is refused at the seat with E104, and at the config with E120 only when that program lends the holder's grant. On rc3 it was E120.
+- The README, `docs/routing.md`, the glossary and the doc comments describe grants in place of rc3's flag. They drop the advice that a PDA holder hold no assets and no other role, since neither the handler nor a program it calls holds the holder's authority.
+- The README names rzup's r0vm 3.1.0 for the runners, and the targeted update each lock takes when LEZ moves risc0.
 - The guard requires `Hooks<C>` of every role. A role that adds nothing to the guard implements it empty, as `impl<C: HasSlot<R>> Hooks<C> for R {}`.
 - Every `impl Role` names its slot's type, `type Slot = AuthoritySlot;` for a role that keeps only its holder, and `HasSlot<R>` returns `&R::Slot`. The management operations and the holder checks work on the holder part, so a renounce resets only that part. The guard refuses a handler that changed any part of a slot with E126.
 - `AuthorityError::text` and `describe` take the role's prose name beside its name. A refusal keeps the role's name in its prefix and names the holder by the prose name, as in `lez-authority/freeze E103: the signing account is not the freeze authority`. A refusal of a role's operation before it reaches the config names that role, not the root: E104 at the sender's seat, and E122 when the operation was sent straight to the config. A config that is not initialized or does not decode (E101, E109) still names the root.
@@ -66,6 +79,8 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 
 #### Changed
 
+- `lee_core` at logos-execution-zone `v0.4.1` and `risc0-zkvm` 3.1.0, with lez-authority. A key admin's seat reached through another program is refused with E104, and with E120 only when that program lends the admin's grant.
+- The README and `docs/authority-lifecycle.md` describe grants, and drop the advice that a PDA admin hold no assets and no other role, since neither the handler nor a program it calls holds the admin's authority.
 - The crate lives in `lez-admin-authority/` of this repository, and a program depends on it through this repository's URL and tag.
 - lez-authority comes in by path, at the same version, in place of its `v0.2.0` tag. The items re-exported from it carry the engine's changes above, among them the new variants of `AuthorityError` and `AuthoritySlot` and the field `prose` of `Refusal`.
 - `AdminOp`, which is lez-authority's `Op`, gains `Own` and is no longer `Copy`. The admin defines no operations of its own, so the guard refuses an `AdminOp::Own` for the admin with E108.
@@ -74,14 +89,14 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 - The `admin` attribute finds lez-admin-authority under the rule the engine's macros use, in place of `proc-macro-crate`. The key every build links wins over a dev-dependency's, a build script looks in its build-dependencies, and a manifest without the crate is an error that names the manifest.
 - The sample's packages are `admin-sample`, `admin-sample-core`, `admin-sample-minimal`, `admin-sample-methods` and `admin-sample-runner`. The runner is a workspace of its own, with its own lock and audit policy, and the methods crate's lock is tracked, with an audit policy of its own.
 - The runner takes its deploy, send, refusal check and state read from `sample-runner-kit`, which the freeze's runner shares. A refused step reads the state of every actor its transaction names before and after the call and fails on a difference.
-- `sample/RUN.md` says that a block records which of its calls reverted but not the code, which shows in the wallet's simulation and in the sequencer's log, that the guest's panic prints twice for a refused step, once for each simulation, and that the payer's id goes without the wallet's `Public/` prefix.
-- The overhead numbers in `docs/overhead.md` and the README are measured again on 2026-12-12: a hop costs between 264 cycles fewer and 332 more than at 0.2.0. The gas figures come from a live run on 2026-12-04.
-- `docs/overhead.md` and the README say that a call that reverts pays for all the gas it declared, in place of the whole budget. The gas it declared is the wallet's default 2,000,000 only when the wallet's own simulation already reverted.
+- `sample/RUN.md` follows LEZ v0.4.1's README and Justfile: the rzup versions LEZ's image pins, `just run-sequencer-standalone` and `just wallet-import-test-accounts`. It says that the guest's panic prints twice for a refused step, once for each simulation, and that the payer's id goes without the wallet's `Public/` prefix.
+- The overhead numbers in `docs/overhead.md` and the README are measured again on 2026-12-14, on LEZ v0.4.1. Against rc3's guest built with the same compiler, the seat hops, which hold a grant, cost about 3,000 cycles more, and the other hops at most 316 more. The gas figures come from a live run on 2026-12-14.
+- `docs/overhead.md` and the README say that the wallet refuses a call whose own simulation reverts, and that a call sent anyway declares and pays the wallet's whole gas limit, 10,000,000 by default.
 - The README, `docs/authority-lifecycle.md` and `docs/migration-from-v0.2.md` point to lez-freeze-authority, and the guide to the freeze's own migration guide, in place of listing the freeze role as missing, as one that can join later or as the program's own state.
-- `docs/requirement-test-matrix.md` says which of its rows name a test, in place of saying every row does, and that its routing rows go beyond RFP-001's requirements, in place of having no v0.2 counterpart. Its live run is run 19 of 2026-12-04, in place of a run of 2026-11-11.
+- `docs/requirement-test-matrix.md` says which of its rows name a test, in place of saying every row does, and that its routing rows go beyond RFP-001's requirements, in place of having no v0.2 counterpart. Its live run is run 24 of 2026-12-14 on LEZ v0.4.1, with run 19 of 2026-12-04 kept as the rc3 run, in place of a run of 2026-11-11.
 - url 2.5.9 in the runner's lock, for RUSTSEC-2026-0592.
 - serde_json 1.0.157 and ark-crypto-primitives 0.5.1 in the sample's locks, for RUSTSEC-2026-0649, 0650, 0659 and 0664.
-- The runner's audit policy ignores RUSTSEC-2026-0504, 0505, 0511, 0512, 0514, 0530, 0531, 0532, 0534, 0549, 0550 and 0551, hickory-proto, hickory-resolver and libp2p-gossipsub advisories that come through the LEZ wallet stack and are fixed only under libp2p 0.57, which logos-blockchain does not use yet.
+- The runner's audit policy no longer ignores RUSTSEC-2026-0118, 0119, 0487, 0489, 0490 and 0491. LEZ v0.4.1's wallet stack brings hickory-proto 0.26.4, which none of them affects.
 - The runner's audit policy ignores RUSTSEC-2026-0620, a curve25519-dalek advisory that comes through the LEZ wallet stack and covers a backend only a nightly compiler builds.
 
 ### lez-freeze-authority
@@ -93,7 +108,7 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 - `FreezeSlot`, the freeze role's slot: its holder and whether the program is frozen. It sits in the program's config beside the admin's slot, marked `#[slot(Freeze)]`, and the admin's `Init` writes it unset.
 - `FreezeOp` and `freeze_op`, the freeze authority's operations: `Freeze` and `Release` for the program, `FreezeAccount` and `ReleaseAccount` for one account. `freeze_authority_op`, the operations on the freeze slot.
 - `marker_actor` and `MARK`. An account is frozen while its marker, an actor of the program, holds the mark.
-- Every program message is refused while the program is frozen (E217), and while its caller is a frozen account (E218), at the config and at the program's other actors, but for the messages marked `#[exempt(Freeze)]`.
+- Every program message is refused while the program is frozen (E217), and while its caller is a frozen account (E218), at the config and at the program's other actors, but for the messages marked `#[exempt(Freeze)]`. Away from the config the caller is the actor's account only when the message holds that actor's grant, so a credit sent to a frozen account without its grant lands, also in a transaction the account signed.
 - `FreezeError`, the freeze's own refusals, printed as `lez-freeze-authority/freeze E<code>`: E208, E211 to E214, E217, E218, E225, E227 and E228.
 - Re-exports of lez-admin-authority and lez-authority, so a program depends on this crate alone.
 - A minimal sample, a token sample with its guest, runner and overhead tests, a consumer fixture, the README, a requirement-test matrix for RFP-002, the overhead page, the migration guide and ADRs 0001 to 0008.
@@ -150,7 +165,7 @@ lez-admin-authority and lez-freeze-authority live in this repository, beside lez
 - `config_account` and the `seed` const fn.
 - The README with the model, the refusal table and the security properties, `docs/routing.md` with every hop and its checks, and the README's program as `examples/owner.rs`.
 
-[Unreleased]: https://github.com/mmlado/lez-authority/compare/v0.2.0...HEAD
+[0.3.0-alpha.1]: https://github.com/mmlado/lez-authority/releases/tag/v0.3.0-alpha.1
 [0.2.0]: https://github.com/mmlado/lez-authority/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mmlado/lez-authority/releases/tag/v0.1.0
 [0.1.0-alpha.1]: https://github.com/mmlado/lez-authority/releases/tag/v0.1.0-alpha.1

@@ -52,22 +52,22 @@ enum Message {
     Write(Vec<u8>),
     #[exempt(Freeze)]
     ExemptWrite(Vec<u8>),
-    /// Sends its bytes on to the program's actor at `to`, from wherever it is handled.
+    /// Sends its bytes on to the program's actor at `to`, from wherever it is handled, lending
+    /// the grant over that actor when `lend`.
     #[exempt(Freeze)]
     Pass {
         to: AccountId,
         bytes: Vec<u8>,
+        lend: bool,
     },
 }
 
 fn handle(input: &ReceiveInput, message: Message) -> Response {
-    if let Message::Pass { to, bytes } = message {
+    if let Message::Pass { to, bytes, lend } = message {
         let mut response = Response::keep_state();
-        response.sync_messages.push(SyncMessage {
-            to: actor(to),
-            message: bytes,
-            pda_seeds: BTreeSet::new(),
-        });
+        response
+            .sync_messages
+            .push(relayed(input, actor(to), bytes, None, lend));
         return response;
     }
     if let Message::Count(more) | Message::ExemptCount(more) | Message::Credit(more) = message {
@@ -121,17 +121,36 @@ fn program(input: &ReceiveInput) -> Result<Response, Refusal> {
 }
 
 /// Another program, which sends its message's bytes on to the actor the message names, with
-/// the seed the message carries.
+/// the seed the message carries, lending the grant over that actor when the message asks.
 fn forward(input: &ReceiveInput) -> Result<Response, Refusal> {
-    let (to, bytes, seed): (Actor, Vec<u8>, Option<PdaSeed>) =
+    let (to, bytes, seed, lend): (Actor, Vec<u8>, Option<PdaSeed>, bool) =
         borsh::from_slice(&input.message).unwrap();
     let mut response = Response::keep_state();
-    response.sync_messages.push(SyncMessage {
+    response
+        .sync_messages
+        .push(relayed(input, to, bytes, seed, lend));
+    Ok(response)
+}
+
+/// `bytes` on to `to` with `seed`, and with the grant over `to` that `input` holds when `lend`.
+fn relayed(
+    input: &ReceiveInput,
+    to: Actor,
+    bytes: Vec<u8>,
+    seed: Option<PdaSeed>,
+    lend: bool,
+) -> SyncMessage {
+    let relayed = SyncMessage {
         to,
         message: bytes,
         pda_seeds: seed.into_iter().collect(),
-    });
-    Ok(response)
+        grants: BTreeSet::new(),
+    };
+    if lend {
+        relayed.with_lent_grant(input)
+    } else {
+        relayed
+    }
 }
 
 /// The program and seed that derive `account`, when it is one of the PDAs of these tests.
@@ -221,9 +240,10 @@ fn run(
     deliver(pre, to, signers, message, &reached).map(|(states, _)| states)
 }
 
-/// From `sender`'s seat, reached at top level or through the program `via`. A key signs. A PDA
-/// signs nothing: its program grants its seed, to the seat when it is `via`, and otherwise to
-/// the PDA's actor under `via`, which sends on with the grant it inherited.
+/// From `sender`'s seat, reached at top level or through the program `via`, which lends what
+/// grant it holds over the seat. A key signs. A PDA signs nothing: its program grants its seed,
+/// to the seat when it is `via`, and otherwise to the PDA's actor under `via`, whose grant
+/// covers that actor only.
 fn transact_via(
     sender: AccountId,
     via: Option<AccountId>,
@@ -234,7 +254,7 @@ fn transact_via(
     let message = borsh::to_vec(&message).unwrap();
     let mut reached = vec![seat, marker(sender)];
     reached.extend(named(&message));
-    let to_seat = |seed: Option<PdaSeed>| borsh::to_vec(&(seat, &message, seed)).unwrap();
+    let to_seat = |seed: Option<PdaSeed>| borsh::to_vec(&(seat, &message, seed, true)).unwrap();
     let (root, signers, sent) = match (via, grant(sender)) {
         (None, None) => (seat, vec![sender], message.clone()),
         (None, Some(_)) => (seat, Vec::new(), message.clone()),
@@ -243,22 +263,19 @@ fn transact_via(
             (Actor::new(via, via), Vec::new(), to_seat(Some(seed)))
         }
         (Some(via), Some((program, seed))) => {
-            let inheriting = Actor::new(sender, via);
-            reached.push(inheriting);
-            let sent = borsh::to_vec(&(inheriting, to_seat(None), Some(seed))).unwrap();
+            let seeded = Actor::new(sender, via);
+            reached.push(seeded);
+            let sent = borsh::to_vec(&(seeded, to_seat(None), Some(seed), true)).unwrap();
             (Actor::new(program, program), Vec::new(), sent)
         }
     };
     deliver(pre, root, &signers, sent, &reached).map(|(states, _)| states)
 }
 
-/// How a PDA holder fails away from its program: nobody signs for it at top level, and
-/// another program only inherits its grant.
-fn unreachable_for_a_pda() -> [(Option<AccountId>, AuthorityError); 2] {
-    [
-        (None, AuthorityError::MissingSignature),
-        (Some(ELSEWHERE), AuthorityError::ViaNotAllowed),
-    ]
+/// Where a PDA holder is refused as unsigned away from its program: at top level nobody signs
+/// for it, and through another program its seat holds no grant.
+fn unreachable_for_a_pda() -> [Option<AccountId>; 2] {
+    [None, Some(ELSEWHERE)]
 }
 
 /// Every delivery of `message` at `to`, signed by `signers`, in a transaction that passes.
@@ -643,6 +660,24 @@ fn a_holder_reached_through_another_program_is_told_so() {
 }
 
 #[test]
+fn a_holder_reached_through_a_program_that_keeps_its_grant_is_unsigned() {
+    let seat = actor(AUTHORITY);
+    let message = borsh::to_vec(&nominate(SUCCESSOR)).unwrap();
+    let kept = borsh::to_vec(&(seat, message, None::<PdaSeed>, false)).unwrap();
+    let refused = deliver(
+        &world(&config(holder(AUTHORITY))),
+        Actor::new(ELSEWHERE, ELSEWHERE),
+        &[AUTHORITY],
+        kept,
+        &[seat, marker(AUTHORITY)],
+    );
+    assert_eq!(
+        refused.err(),
+        Some(Refusal::of::<Freeze>(AuthorityError::MissingSignature))
+    );
+}
+
+#[test]
 fn the_admin_reached_through_another_program_is_told_so() {
     for pre in [
         config(AuthoritySlot::Unset),
@@ -682,14 +717,12 @@ fn an_admin_held_through_a_program_acts_only_through_it() {
     let held = with_vault(holder(AUTHORITY));
     let revoked = send_via(vault, Some(MULTISIG), Some(&held), renounce()).unwrap();
     assert_eq!(revoked, with_vault(AuthoritySlot::Unset));
-    assert_eq!(
-        send_via(vault, None, Some(&held), renounce()),
-        Err(Refusal::of::<Freeze>(AuthorityError::MissingSignature))
-    );
-    assert_eq!(
-        send_via(vault, Some(ELSEWHERE), Some(&held), renounce()),
-        Err(Refusal::of::<Admin>(AuthorityError::ViaNotAllowed))
-    );
+    for via in unreachable_for_a_pda() {
+        assert_eq!(
+            send_via(vault, via, Some(&held), renounce()),
+            Err(Refusal::of::<Freeze>(AuthorityError::MissingSignature))
+        );
+    }
 }
 
 #[test]
@@ -744,10 +777,10 @@ fn a_pda_nominee_proves_itself_with_its_seed_and_then_acts_through_its_program()
     assert_eq!(appointed, config(AuthoritySlot::held(governed)));
     let nominated = send_via(pda, Some(GOVERNANCE), Some(&appointed), nominate(SUCCESSOR)).unwrap();
     assert_eq!(nominated.freeze.authority_slot().nominee(), Some(SUCCESSOR));
-    for (via, error) in unreachable_for_a_pda() {
+    for via in unreachable_for_a_pda() {
         assert_eq!(
             send_via(pda, via, Some(&appointed), renounce()),
-            Err(Refusal::of::<Freeze>(error))
+            Err(Refusal::of::<Freeze>(AuthorityError::MissingSignature))
         );
     }
 }
@@ -1177,10 +1210,10 @@ fn a_pda_freeze_authority_freezes_and_releases_through_its_program_only() {
     };
     let frozen_program = send_via(pda, Some(GOVERNANCE), Some(&governed()), freeze()).unwrap();
     assert_eq!(frozen_program, frozen(governed()));
-    for (via, error) in unreachable_for_a_pda() {
+    for via in unreachable_for_a_pda() {
         assert_eq!(
             send_via(pda, via, Some(&frozen_program), release()),
-            Err(Refusal::of::<Freeze>(error))
+            Err(Refusal::of::<Freeze>(AuthorityError::MissingSignature))
         );
     }
     assert_eq!(
@@ -1188,14 +1221,14 @@ fn a_pda_freeze_authority_freezes_and_releases_through_its_program_only() {
         Ok(governed())
     );
     let one_frozen = with_frozen(&governed(), &[STRANGER]);
-    for (via, error) in unreachable_for_a_pda() {
+    for via in unreachable_for_a_pda() {
         for (pre, op) in [
             (world(&governed()), freeze_account(STRANGER)),
             (one_frozen.clone(), release_account(STRANGER)),
         ] {
             assert_eq!(
                 transact_via(pda, via, &pre, op),
-                Err(Refusal::of::<Freeze>(error.clone()))
+                Err(Refusal::of::<Freeze>(AuthorityError::MissingSignature))
             );
         }
     }
@@ -1608,7 +1641,8 @@ fn a_frozen_pda_is_refused_through_its_program_and_keeps_its_management_operatio
 }
 
 /// `message` handled at `to`, sent by `from` and signed by `to`'s account when `authorized`,
-/// with all it sends, a request for clearance answered at the config. The response at `to`.
+/// with all it sends, a request for clearance answered at the config. A sender other than the
+/// client lends `to`'s grant. The response at `to`.
 fn elsewhere(
     to: Actor,
     from: Option<Actor>,
@@ -1616,7 +1650,29 @@ fn elsewhere(
     pre: &States,
     message: Message,
 ) -> Result<Response, Refusal> {
-    let signers = if authorized {
+    elsewhere_with(to, from, authorized, true, pre, message)
+}
+
+/// [`elsewhere`] signed by `to`'s account, from a sender that keeps `to`'s grant.
+fn elsewhere_unlent(
+    to: Actor,
+    from: Actor,
+    pre: &States,
+    message: Message,
+) -> Result<Response, Refusal> {
+    elsewhere_with(to, Some(from), true, false, pre, message)
+}
+
+/// [`elsewhere`], with a sender other than the client lending `to`'s grant only when `lend`.
+fn elsewhere_with(
+    to: Actor,
+    from: Option<Actor>,
+    signed: bool,
+    lend: bool,
+    pre: &States,
+    message: Message,
+) -> Result<Response, Refusal> {
+    let signers = if signed {
         vec![to.account_id]
     } else {
         Vec::new()
@@ -1629,12 +1685,13 @@ fn elsewhere(
             let pass = Message::Pass {
                 to: to.account_id,
                 bytes: message.clone(),
+                lend,
             };
             (sender, borsh::to_vec(&Wire::Program(pass)).unwrap())
         }
         Some(sender) => (
             sender,
-            borsh::to_vec(&(to, &message, None::<PdaSeed>)).unwrap(),
+            borsh::to_vec(&(to, &message, None::<PdaSeed>, lend)).unwrap(),
         ),
     };
     let (states, trace) = deliver(pre, root, &signers, sent, &[to])?;
@@ -1648,7 +1705,10 @@ fn elsewhere(
         .find(|step| step.input.receiver == to && step.input.message == message)
         .expect("the message reached its actor");
     assert_eq!(step.input.from, from);
-    assert_eq!(step.input.is_authorized, authorized);
+    assert_eq!(
+        step.input.is_authorized(),
+        signed && (from.is_none() || lend)
+    );
     Ok(step.response.clone())
 }
 
@@ -1705,6 +1765,13 @@ fn a_freeze_reaches_a_message_at_another_actor_whoever_sent_it() {
             assert_eq!(requests(&counted), [Clearance { authorized }]);
         }
     }
+    for from in senders().into_iter().flatten() {
+        let at_stranger =
+            |pre: &States| elsewhere_unlent(actor(STRANGER), from, pre, Message::Count(1));
+        assert_eq!(at_stranger(&frozen_program).err(), Some(e217()));
+        let counted = at_stranger(&appointed).unwrap();
+        assert_eq!(requests(&counted), [Clearance { authorized: false }]);
+    }
 }
 
 /// Every sender a message at another actor can have: a client, another actor of the program, an
@@ -1725,6 +1792,17 @@ fn an_exempt_message_handled_at_another_actor_runs_through_a_freeze() {
             actor(STRANGER),
             from,
             true,
+            &world(&frozen(config(holder(AUTHORITY)))),
+            Message::ExemptCount(1),
+        )
+        .unwrap();
+        assert_eq!(counted.post_state.as_deref(), Some(&[1u8][..]));
+        assert!(requests(&counted).is_empty());
+    }
+    for from in senders().into_iter().flatten() {
+        let counted = elsewhere_unlent(
+            actor(STRANGER),
+            from,
             &world(&frozen(config(holder(AUTHORITY)))),
             Message::ExemptCount(1),
         )
@@ -1885,7 +1963,7 @@ fn a_freeze_operation_on_an_account_asks_its_marker_and_no_other() {
 }
 
 #[test]
-fn a_frozen_account_is_refused_at_its_actor_when_it_authorized_the_transaction() {
+fn a_frozen_account_is_refused_at_its_actor_when_the_message_carries_its_grant() {
     let stranger_frozen = with_frozen(&config(holder(AUTHORITY)), &[STRANGER]);
     for from in senders() {
         assert_eq!(
@@ -1910,10 +1988,16 @@ fn a_frozen_account_is_refused_at_its_actor_when_it_authorized_the_transaction()
         assert_eq!(counted.post_state.as_deref(), Some(&[1u8][..]));
         assert_eq!(requests(&counted), [Clearance { authorized: false }]);
     }
+    for from in senders().into_iter().flatten() {
+        let counted =
+            elsewhere_unlent(actor(STRANGER), from, &stranger_frozen, Message::Count(1)).unwrap();
+        assert_eq!(counted.post_state.as_deref(), Some(&[1u8][..]));
+        assert_eq!(requests(&counted), [Clearance { authorized: false }]);
+    }
 }
 
 #[test]
-fn a_credit_lands_at_a_frozen_account_that_did_not_sign_the_transaction() {
+fn a_credit_lands_at_a_frozen_account_unless_it_carries_the_account_s_grant() {
     let successor_frozen = with_frozen(&config(holder(AUTHORITY)), &[SUCCESSOR]);
     let credit = |authorized| {
         elsewhere(
@@ -1924,10 +2008,15 @@ fn a_credit_lands_at_a_frozen_account_that_did_not_sign_the_transaction() {
             Message::Credit(2),
         )
     };
-    assert_eq!(
-        credit(false).unwrap().post_state.as_deref(),
-        Some(&[2u8][..])
+    let unlent = elsewhere_unlent(
+        actor(SUCCESSOR),
+        config_actor(),
+        &successor_frozen,
+        Message::Credit(2),
     );
+    for landed in [credit(false), unlent] {
+        assert_eq!(landed.unwrap().post_state.as_deref(), Some(&[2u8][..]));
+    }
     assert_eq!(credit(true).err(), Some(e218()));
 }
 
@@ -2081,7 +2170,7 @@ fn a_marker_message_that_does_not_decode_is_refused() {
         let input = ReceiveInput {
             receiver: marker(STRANGER),
             from: Some(config_actor()),
-            is_authorized: false,
+            grants: BTreeSet::new(),
             pre_state: ActorState::empty(),
             message: borsh::to_vec(&own).unwrap(),
         };

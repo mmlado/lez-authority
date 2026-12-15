@@ -26,7 +26,7 @@ fn input(receiver: Actor, from: Option<Actor>, authorized: bool, pre: Vec<u8>, m
     ReceiveInput {
         receiver,
         from,
-        is_authorized: authorized,
+        grants: authorized.then_some(receiver).into_iter().collect(),
         pre_state: ActorState::from(pre),
         message: borsh::to_vec(message).unwrap(),
     }

@@ -7,19 +7,19 @@
 //! never sends. While the program is frozen the mint and the transfer are refused, the transfer
 //! through the requests for clearance its actors send the config, and the admin's notice,
 //! marked exempt, still runs. While one account is frozen, a mint or a transfer it sends is
-//! refused the same way, and a credit still lands at it in a transaction it did not sign. The
-//! attribute puts the guard in front of the handler, and the guard runs the admin's and the
-//! freeze authority's operations without it. Only the deployer, the program's own account, sends
-//! the admin's `Init`. The first write to the config account needs
-//! `PublicAccountEvidence::Pda { program, seed }` in the transaction, and every transaction that
-//! runs a message away from the config names the config actor. For a freezable message the
-//! config asks the caller's marker, `marker_actor`. The caller is the account whose seat sent
-//! the message, or the account at whose actor the message runs when that account signed. So a
-//! transaction also names the admin's marker for a mint, the sender's for a transfer, and the
-//! recipient's too, for a mint as for a transfer, when the recipient signed. A transaction that
-//! freezes or releases one account names that account's marker. A credit is a sync message, for
-//! a mint and a transfer alike, so it reaches a private account only in a transaction that
-//! proves for that account.
+//! refused the same way, and a credit still lands at it, also in a transaction it signed, since
+//! no credit carries the account's grant. The attribute puts the guard in front of the handler,
+//! and the guard runs the admin's and the freeze authority's operations without it. Only the
+//! deployer, the program's own account, sends the admin's `Init`. The first write to the config
+//! account needs `PublicAccountEvidence::Pda { program, seed }` in the transaction, and every
+//! transaction that runs a message away from the config names the config actor. For a freezable
+//! message the config asks the caller's marker, `marker_actor`. The caller is the account whose
+//! seat sent the message, or the account at whose actor the message runs when the message
+//! carries that account's grant, as the transaction's own message to a signer's actor does. So a
+//! transaction also names the admin's marker for a mint and the sender's for a transfer. A
+//! transaction that freezes or releases one account names that account's marker. A credit is a
+//! sync message, for a mint and a transfer alike, so it reaches a private account only in a
+//! transaction that proves for that account.
 
 use borsh::BorshDeserialize;
 use freeze_sample_core::{Balance, CONFIG_SEED, Config, Message, NOTICE_MAX};
@@ -56,8 +56,7 @@ fn handle_message(input: &ReceiveInput, message: Message) -> Response {
             Response::set_state(borsh::to_vec(&config).expect("the config encodes"))
         }
         Message::Transfer { to, amount } => {
-            assert!(input.is_authorized, "the sender must sign the transfer");
-            // rc3 authorizes per transaction, so a relaying program would act on the signature.
+            assert!(input.is_authorized(), "the sender must sign the transfer");
             assert!(
                 input.from.is_none(),
                 "a transfer is sent by the transaction itself"
@@ -88,7 +87,7 @@ lee_core::actor_entrypoint!(handle_message);
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use freeze_sample_core::config_account;
     use lee_core::{
@@ -128,7 +127,7 @@ mod tests {
         let input = ReceiveInput {
             receiver,
             from,
-            is_authorized: authorized,
+            grants: authorized.then_some(receiver).into_iter().collect(),
             pre_state: ActorState::from(pre),
             message: borsh::to_vec(&message).unwrap(),
         };
@@ -451,22 +450,23 @@ mod tests {
     type States = BTreeMap<Actor, Vec<u8>>;
 
     /// Runs `message` at `to` as the runtime does: the handler over the actor's state, the state
-    /// it writes, then each message it sends, depth first. `signers` signed the transaction. The
-    /// requests for clearance it answered, as the sending actor's account and the bit it carried.
-    /// It keeps what a refused chain wrote before the refusal, which the runtime reverts, so only
-    /// the live run shows that a refusal writes nothing.
+    /// it writes, then each message it sends, depth first. The first delivery holds `grants`, and
+    /// each later one what its sender attached, plus its own grant when its sender's seed derives
+    /// its account. The requests for clearance it answered, as the sending actor's account and the
+    /// bit it carried. It keeps what a refused chain wrote before the refusal, which the runtime
+    /// reverts, so only the live run shows that a refusal writes nothing.
     fn execute(
         states: &mut States,
         to: Actor,
         from: Option<Actor>,
-        signers: &[AccountId],
+        grants: BTreeSet<Actor>,
         message: Vec<u8>,
     ) -> Vec<(AccountId, bool)> {
         let wire: Wire<Message> = borsh::from_slice(&message).unwrap();
         let input = ReceiveInput {
             receiver: to,
             from,
-            is_authorized: signers.contains(&to.account_id),
+            grants,
             pre_state: ActorState::from(states.get(&to).cloned().unwrap_or_default()),
             message,
         };
@@ -481,7 +481,13 @@ mod tests {
             {
                 cleared.push((to.account_id, request.authorized));
             }
-            cleared.extend(execute(states, sent.to, Some(to), signers, sent.message));
+            let mut held = sent.grants;
+            if sent.pda_seeds.iter().any(|seed| {
+                AccountId::for_public_pda(&to.program_account_id, seed) == sent.to.account_id
+            }) {
+                held.insert(sent.to);
+            }
+            cleared.extend(execute(states, sent.to, Some(to), held, sent.message));
         }
         cleared
     }
@@ -511,7 +517,8 @@ mod tests {
         signers: &[AccountId],
     ) -> Vec<(AccountId, bool)> {
         let message = borsh::to_vec(&Wire::Program(Message::Transfer { to, amount })).unwrap();
-        execute(states, actor(from), None, signers, message)
+        let grants = signers.iter().map(|&signer| actor(signer)).collect();
+        execute(states, actor(from), None, grants, message)
     }
 
     #[test]
@@ -546,7 +553,13 @@ mod tests {
     fn a_freeze_refuses_a_credit_too() {
         let mut states = states(&frozen(), &[]);
         let credit = borsh::to_vec(&Wire::Program(Message::Credit(1))).unwrap();
-        execute(&mut states, actor(OWNER), Some(config_actor()), &[], credit);
+        execute(
+            &mut states,
+            actor(OWNER),
+            Some(config_actor()),
+            BTreeSet::new(),
+            credit,
+        );
     }
 
     #[test]
@@ -573,16 +586,22 @@ mod tests {
     }
 
     #[test]
-    fn a_co_signed_transfer_asks_with_both_accounts_authorized() {
+    fn a_co_signed_transfer_asks_with_only_the_sender_authorized() {
         let mut states = states(&appointed(AUTHORITY), &[(OWNER, 5)]);
         let cleared = transfer(&mut states, OWNER, SUCCESSOR, 3, &[OWNER, SUCCESSOR]);
-        assert_eq!(cleared, [(SUCCESSOR, true), (OWNER, true)]);
+        assert_eq!(cleared, [(SUCCESSOR, false), (OWNER, true)]);
     }
 
     /// `message` from `sender`, signed, to its own actor.
     fn send_signed(states: &mut States, sender: AccountId, message: Wire<Message>) {
         let message = borsh::to_vec(&message).unwrap();
-        execute(states, actor(sender), None, &[sender], message);
+        execute(
+            states,
+            actor(sender),
+            None,
+            BTreeSet::from([actor(sender)]),
+            message,
+        );
     }
 
     /// `AUTHORITY` freezes `account`, through its own seat.
@@ -630,6 +649,16 @@ mod tests {
         let mut states = states(&appointed(AUTHORITY), &[(OWNER, 5)]);
         freeze_account(&mut states, SUCCESSOR);
         let cleared = transfer(&mut states, OWNER, SUCCESSOR, 3, &[OWNER]);
+        assert_eq!(cleared, [(SUCCESSOR, false), (OWNER, true)]);
+        assert_eq!(balance(&states, OWNER), 2);
+        assert_eq!(balance(&states, SUCCESSOR), 3);
+    }
+
+    #[test]
+    fn a_credit_lands_at_a_frozen_account_that_co_signed_the_transfer() {
+        let mut states = states(&appointed(AUTHORITY), &[(OWNER, 5)]);
+        freeze_account(&mut states, SUCCESSOR);
+        let cleared = transfer(&mut states, OWNER, SUCCESSOR, 3, &[OWNER, SUCCESSOR]);
         assert_eq!(cleared, [(SUCCESSOR, false), (OWNER, true)]);
         assert_eq!(balance(&states, OWNER), 2);
         assert_eq!(balance(&states, SUCCESSOR), 3);
@@ -705,7 +734,13 @@ mod tests {
         }))
         .unwrap();
         let mut marked = states(&appointed(AUTHORITY), &[]);
-        execute(&mut marked, marker, Some(config_actor()), &[], mark.clone());
+        execute(
+            &mut marked,
+            marker,
+            Some(config_actor()),
+            BTreeSet::new(),
+            mark.clone(),
+        );
         assert_eq!(marked[&marker], MARK);
         for from in [
             None,
@@ -714,7 +749,7 @@ mod tests {
         ] {
             let mut states = states(&appointed(AUTHORITY), &[]);
             let text = refusal(|| {
-                execute(&mut states, marker, from, &[STRANGER], mark.clone());
+                execute(&mut states, marker, from, BTreeSet::new(), mark.clone());
             });
             assert!(
                 text.contains("E123: this message comes only from the config account"),
@@ -739,7 +774,7 @@ mod tests {
             }))
             .unwrap();
             let text = refusal(|| {
-                execute(&mut states, actor(OWNER), from, &[STRANGER], message);
+                execute(&mut states, actor(OWNER), from, BTreeSet::new(), message);
             });
             assert!(
                 text.contains("the sender must sign the transfer"),
@@ -764,7 +799,13 @@ mod tests {
             }))
             .unwrap();
             let text = refusal(|| {
-                execute(&mut states, actor(OWNER), from, &[OWNER], message);
+                execute(
+                    &mut states,
+                    actor(OWNER),
+                    from,
+                    BTreeSet::from([actor(OWNER)]),
+                    message,
+                );
             });
             assert!(
                 text.contains("a transfer is sent by the transaction itself"),

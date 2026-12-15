@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use freeze_sample_core::{Balance, Config, Message, NOTICE_MAX, config_account};
 use lee::program::Program;
 use lee_core::account::{AccountId, Actor, ActorState};
-use lee_core::execution_state::{BoundaryStep, Delivery, PublicExecutionContext};
+use lee_core::execution_state::{Authority, BoundaryStep, Delivery, PublicExecutionContext};
 use lee_core::program::{MessageEnvelope, ReceiveInput};
 use lez_freeze_authority::lez_authority::{Clearance, Forwarded, LibraryMessage};
 use lez_freeze_authority::{
@@ -30,6 +30,8 @@ fn config_actor() -> Actor {
     actor(config_account(PROGRAM))
 }
 
+/// `authorized`: the delivery holds the receiver's own grant, at a root its signature, at a
+/// marker the config's seed.
 fn input(
     receiver: Actor,
     from: Option<Actor>,
@@ -40,7 +42,7 @@ fn input(
     ReceiveInput {
         receiver,
         from,
-        is_authorized: authorized,
+        grants: authorized.then_some(receiver).into_iter().collect(),
         pre_state: ActorState::from(pre),
         message: borsh::to_vec(message).unwrap(),
     }
@@ -161,7 +163,7 @@ fn cycles_per_hop() {
             ),
         ),
         (
-            "config, clearance for an account that did not sign",
+            "config, clearance without the actor's grant",
             input(
                 config_actor(),
                 Some(actor(RECIPIENT)),
@@ -171,7 +173,7 @@ fn cycles_per_hop() {
             ),
         ),
         (
-            "config, clearance for an account that signed, asks the marker",
+            "config, clearance with the actor's grant, asks the marker",
             input(
                 config_actor(),
                 Some(actor(OWNER)),
@@ -181,7 +183,7 @@ fn cycles_per_hop() {
             ),
         ),
         (
-            "config, clearance for an account that signed, asks the marker, the longest notice posted",
+            "config, clearance with the actor's grant, asks the marker, the longest notice posted",
             input(
                 config_actor(),
                 Some(actor(OWNER)),
@@ -195,7 +197,7 @@ fn cycles_per_hop() {
             input(
                 marker(OWNER),
                 Some(config_actor()),
-                false,
+                true,
                 vec![],
                 &to_marker(OWNER, 2),
             ),
@@ -219,7 +221,7 @@ fn cycles_per_hop() {
             input(
                 marker(OWNER),
                 Some(config_actor()),
-                false,
+                true,
                 vec![],
                 &to_marker(OWNER, 0),
             ),
@@ -243,7 +245,7 @@ fn cycles_per_hop() {
             input(
                 marker(OWNER),
                 Some(config_actor()),
-                false,
+                true,
                 MARK.to_vec(),
                 &to_marker(OWNER, 1),
             ),
@@ -256,18 +258,18 @@ fn cycles_per_hop() {
         println!("| {name} | {cycles} |");
         by_name.insert(*name, cycles);
     }
-    let unsigned = by_name["config, clearance for an account that did not sign"];
-    let signed = by_name["config, clearance for an account that signed, asks the marker"];
+    let plain = by_name["config, clearance without the actor's grant"];
+    let granted = by_name["config, clearance with the actor's grant, asks the marker"];
     let check = by_name["a caller's marker, Check, not frozen"];
     let mint_cycles = by_name["seat hop, Mint"]
         + by_name["config hop, Mint, asks the admin's marker, sends the credit"]
         + by_name["owner hop, Credit from the config, asks for clearance"]
-        + unsigned
+        + plain
         + check;
     let transfer_cycles = by_name["sender hop, Transfer, sends the credit, asks for clearance"]
         + by_name["recipient hop, Credit from the sender, asks for clearance"]
-        + unsigned
-        + signed
+        + plain
+        + granted
         + check;
     let freeze_cycles = by_name["seat hop, FreezeAccount"]
         + by_name["config hop, FreezeAccount, sends Mark to the marker"]
@@ -278,10 +280,10 @@ fn cycles_per_hop() {
     println!(
         "\n| Operation | Executions | Of them clearances | Of them at a marker | Cycles | Of them clearances | Of them at a marker |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: |"
     );
-    println!("| mint | 5 | 1 | 1 | {mint_cycles} | {unsigned} | {check} |");
+    println!("| mint | 5 | 1 | 1 | {mint_cycles} | {plain} | {check} |");
     println!(
         "| transfer | 5 | 2 | 1 | {transfer_cycles} | {} | {check} |",
-        unsigned + signed
+        plain + granted
     );
     println!(
         "| freeze one account | 3 | 0 | 1 | {freeze_cycles} | 0 | {} |",
@@ -292,8 +294,8 @@ fn cycles_per_hop() {
         by_name["marker, Unmark"]
     );
     println!(
-        "\nasking the marker at the config, a signed clearance less an unsigned one: {} cycles",
-        signed - unsigned
+        "\nasking the marker at the config, a clearance with the grant less one without: {} cycles",
+        granted - plain
     );
     println!(
         "\nprogram binary: {} bytes",
@@ -307,7 +309,7 @@ fn cycles_per_hop() {
 #[test]
 fn bytes_of_a_private_sender_s_request() {
     let declared = borsh::to_vec(&PublicExecutionContext::new(
-        [config_actor()],
+        [(config_actor(), Authority::None)],
         Vec::<AccountId>::new(),
     ))
     .unwrap()
@@ -315,9 +317,12 @@ fn bytes_of_a_private_sender_s_request() {
         - borsh::to_vec(&PublicExecutionContext::default())
             .unwrap()
             .len();
-    assert_eq!(declared, 64);
+    assert_eq!(declared, 65);
     let with_marker = borsh::to_vec(&PublicExecutionContext::new(
-        [config_actor(), marker(OWNER)],
+        [
+            (config_actor(), Authority::None),
+            (marker(OWNER), Authority::None),
+        ],
         Vec::<AccountId>::new(),
     ))
     .unwrap()
@@ -325,7 +330,7 @@ fn bytes_of_a_private_sender_s_request() {
         - borsh::to_vec(&PublicExecutionContext::default())
             .unwrap()
             .len();
-    assert_eq!(with_marker, 128);
+    assert_eq!(with_marker, 130);
     for authorized in [false, true] {
         let request = BoundaryStep::PrivateToPublic(Delivery {
             envelope: MessageEnvelope {
@@ -333,8 +338,7 @@ fn bytes_of_a_private_sender_s_request() {
                 to: config_actor(),
                 message: borsh::to_vec(&clearance(authorized)).unwrap(),
             },
-            inherited_authorizations: BTreeSet::new(),
-            inherits_entry_authorizations: true,
+            grants: BTreeSet::new(),
             pda_seeds: BTreeSet::new(),
         });
         let bytes = borsh::to_vec(&request).unwrap().len()
@@ -342,19 +346,19 @@ fn bytes_of_a_private_sender_s_request() {
                 .unwrap()
                 .len();
         println!(
-            "a private sender's request, authorized {authorized}: a {bytes}-byte boundary, plus 32 per inherited authorization"
+            "a private sender's request, authorized {authorized}: a {bytes}-byte boundary, plus 64 per grant"
         );
-        assert_eq!(bytes, 146);
+        assert_eq!(bytes, 145);
     }
     let marker = with_marker - declared;
-    assert_eq!(with_marker + 146, 274);
+    assert_eq!(with_marker + 145, 275);
     println!(
-        "the config actor declared once per transaction: {declared} bytes, and the marker of each account that signed a request: {marker} bytes"
+        "the config actor declared once per transaction: {declared} bytes, and the marker of each caller: {marker} bytes"
     );
     println!(
-        "so one request an account did not sign {}, one it signed {}, and a signed and an unsigned one {}",
-        declared + 146,
-        with_marker + 146,
-        with_marker + 2 * 146
+        "so one request without the grant {}, one with it {}, and one of each {}",
+        declared + 145,
+        with_marker + 145,
+        with_marker + 2 * 145
     );
 }

@@ -560,7 +560,7 @@ fn at_actor<G: Roles<RootAndSending, Note>>(
     let input = ReceiveInput {
         receiver,
         from,
-        is_authorized: false,
+        grants: BTreeSet::new(),
         pre_state: ActorState::from(state.to_vec()),
         message: borsh::to_vec(&message).unwrap(),
     };
@@ -730,7 +730,7 @@ fn only_from_config<G: Roles<RootAndSending, Note> + 'static>() {
     for message in owns() {
         let bytes = borsh::to_vec(&message).unwrap();
         let from_client = transact_bytes::<G>(&pre, marker(), &[], bytes.clone());
-        let through = sent_on(marker(), &bytes);
+        let through = sent_on(marker(), &bytes, true);
         let from_elsewhere = transact_bytes::<G>(&pre, foreign_config, &[], through);
         for own in [from_client, from_elsewhere] {
             assert_eq!(own.err().map(|refusal| refusal.error), refused, "{guard}");

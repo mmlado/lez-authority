@@ -16,7 +16,7 @@ pub enum AuthorityError {
     /// A message does not encode or decode, names a role the program does not have, or is an
     /// operation its role does not define.
     MessageDoesNotDecode,
-    /// The sender did not authorize the transaction at its own actor.
+    /// The message at the sender's seat held no grant over the seat.
     MissingSignature,
     /// A forwarded message came from outside this program.
     NotOwnProgram,

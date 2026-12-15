@@ -2,6 +2,7 @@
 //! hand-written twins do, and a handler under the attribute answers every input as the hand
 //! expansion does, refusals included.
 
+use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -265,7 +266,7 @@ fn a_role_linked_twice_is_one_role_to_the_guard() {
     let straight = ReceiveInput {
         receiver: Actor::new(config_account(PROGRAM, &SEED), PROGRAM),
         from: None,
-        is_authorized: false,
+        grants: BTreeSet::new(),
         pre_state: ActorState::from(borsh::to_vec(&held).unwrap()),
         message: borsh::to_vec(&message).unwrap(),
     };
@@ -470,7 +471,7 @@ fn input(
     ReceiveInput {
         receiver,
         from,
-        is_authorized: authorized,
+        grants: authorized.then_some(receiver).into_iter().collect(),
         pre_state: ActorState::from(pre.map(|c| borsh::to_vec(c).unwrap()).unwrap_or_default()),
         message: borsh::to_vec(message).unwrap(),
     }
@@ -610,7 +611,7 @@ fn a_genesis_key_replaces_the_deployer() {
     let at_config = |sender: AccountId| ReceiveInput {
         receiver: config_actor,
         from: Some(Actor::new(sender, PROGRAM)),
-        is_authorized: false,
+        grants: BTreeSet::new(),
         pre_state: ActorState::from(Vec::new()),
         message: borsh::to_vec(&hop).unwrap(),
     };
