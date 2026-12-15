@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Up to 0.2.0 this file covers lez-authority only. From 0.3.0-alpha.1 it covers the three crates of this repository, which share one version, with a section for each crate that changed. lez-admin-authority's releases up to 0.2.0 are in [its own changelog](lez-admin-authority/CHANGELOG.md), and lez-freeze-authority's first release is 0.3.0-alpha.1.
 
-## [0.3.0-alpha.1] - 2026-12-14
+## [0.3.0-alpha.1] - 2026-12-15
 
 lez-admin-authority and lez-freeze-authority live in this repository, beside lez-authority, and the three crates share one version and one tag ([lez-authority ADR-0007](docs/adr/0007-one-repository-at-one-version.md)).
 
