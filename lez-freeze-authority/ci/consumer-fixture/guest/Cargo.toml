@@ -13,5 +13,5 @@ path = "src/bin/consumer_fixture.rs"
 [dependencies]
 borsh = { version = "1", features = ["derive"] }
 lee_core = { git = "https://github.com/logos-blockchain/logos-execution-zone", tag = "v0.4.1" }
-lez-freeze-authority = { git = "https://github.com/mmlado/lez-authority", rev = "a36c3170aff61115391185fe5123c7989c33e176" }
+lez-freeze-authority = { git = "https://github.com/mmlado/lez-authority", tag = "v0.3.0-alpha.1" }
 risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std"] }
